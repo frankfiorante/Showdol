@@ -7,11 +7,13 @@ import {ShareButton} from '@/ui/ShareButton';
 import {useCallback, useEffect, useState} from 'react';
 import type {PuzzleFile} from '@/engine/puzzle';
 import type {BattleView} from '@/engine/view';
-import {formatPar} from '@/game/par';
 import {dateKey, formatCountdown, msUntilMidnight, puzzleNumber} from '@/game/daily';
 import {expireAbandoned, homeState, type HomeState} from '@/game/lock';
 import {finishRecord, loadSave, newerSaveStored, writeSave, type GameRecord, type SaveData, type SaveWrite} from '@/game/storage';
-import {BattleScreen, ResultSummary} from '@/ui/BattleScreen';
+import {BattleScreen} from '@/ui/BattleScreen';
+import {Bolt} from '@/ui/Bolt';
+import {shortPar} from '@/ui/format';
+import {ResultView} from '@/ui/ResultView';
 import {Sprite} from '@/ui/Sprite';
 import {viewFromSet, WithPokemonTip} from '@/ui/PokemonTip';
 import {randomSeed, useBattle} from '@/ui/useBattle';
@@ -140,13 +142,13 @@ export function Home() {
   }
 
   if (!now || !save || !home) {
-    return <main><Nav /><Intro /><p className="muted">Loading…</p></main>;
+    return <main><Nav mode="daily" /><Intro /><p className="muted">Loading…</p></main>;
   }
 
   if (battle.error) {
     return (
       <main>
-        <Nav />
+        <Nav mode="daily" />
         <section className="card">
           {battle.error.replayFailed ? (
             <>
@@ -197,31 +199,52 @@ export function Home() {
 
   return (
     <main>
-      <Nav />
+      <Nav mode="daily" />
       <Intro />
-      {storage === 'blocked' && (
-        <p className="notice small">This browser isn&apos;t saving progress (private mode or storage blocked).</p>
-      )}
-      {storage === 'newer' && (
-        <p className="notice small">A newer version of Showdol saved your games. Reload the page to see them and keep saving.</p>
-      )}
-      <HomeCard home={home} puzzle={loadedPuzzle} puzzleError={puzzle instanceof Error ? puzzle.message : null}
-        loading={!!openDate || battle.pending} countdown={countdown} firstTime={!Object.keys(save.games).length}
-        newerSave={storage === 'newer'} onPlay={(p, d) => play(p, d)} onResume={(p, d, r) => resume(p, d, r)} />
+      <div className="home">
+        {storage === 'blocked' && (
+          <p className="notice small">This browser isn&apos;t saving progress (private mode or storage blocked).</p>
+        )}
+        {storage === 'newer' && (
+          <p className="notice small">A newer version of Showdol saved your games. Reload the page to see them and keep saving.</p>
+        )}
+        <HomeCard home={home} puzzle={loadedPuzzle} puzzleError={puzzle instanceof Error ? puzzle.message : null}
+          loading={!!openDate || battle.pending} countdown={countdown} firstTime={!Object.keys(save.games).length}
+          newerSave={storage === 'newer'} onPlay={(p, d) => play(p, d)} onResume={(p, d, r) => resume(p, d, r)} />
+      </div>
       <Footer />
     </main>
   );
 }
 
-/** What Showdol is, in the prerendered HTML too (the rest of the page waits for the browser). */
+/**
+ * What Showdol is, for screen readers and search engines (it's in the
+ * prerendered HTML; the rest of the page waits for the browser). The matchup
+ * says it visually.
+ */
 function Intro() {
   return (
-    <div className="intro">
-      <h1 className="page-title">A daily Pokémon battle against the AI</h1>
-      <p className="muted small">
+    <div className="sr-only">
+      <h1>A daily Pokémon battle against the AI</h1>
+      <p>
         Every day, everyone gets the same Gen 9 Random Battle team and faces the same AI team. One battle a day,
         played right in your browser.
       </p>
+    </div>
+  );
+}
+
+/** "2026-11-28" → "Saturday, Nov 28". */
+function longDate(key: string) {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-US', {weekday: 'long', month: 'short', day: 'numeric'});
+}
+
+function PuzzleHead({number, date}: {number: number; date: string}) {
+  return (
+    <div className="puzzle-head">
+      <h2>Puzzle #{number}</h2>
+      <span className="muted small">{longDate(date)}</span>
     </div>
   );
 }
@@ -247,14 +270,15 @@ function HomeCard({home, puzzle, puzzleError, loading, countdown, firstTime, new
     const won = r.status === 'won';
     return (
       <>
-        <p className="muted">Puzzle #{r.puzzleNumber} · {home.date}</p>
-        <section className="card result">
-          <h2>{won ? 'You won!' : r.abandoned ? 'Not finished (loss)' : 'You lost'}</h2>
-          <ResultSummary won={won} {...r} />
+        <PuzzleHead number={r.puzzleNumber} date={home.date} />
+        <ResultView outcome={won ? 'won' : 'lost'} title={r.abandoned ? 'Not finished' : undefined}
+          turns={r.abandoned ? undefined : r.turns} myFainted={r.myFainted} aiRemaining={r.aiRemaining}
+          forfeited={r.forfeited} aiTeam={r.aiTeam} aiSeen={r.aiSeen} par={r.par}>
           <ShareButton text={shareText({...r, won}, window.location.host)} />
-          <p className="countdown">Next puzzle in <strong>{countdown}</strong></p>
-          <p className="small"><Link href="/stats">See your stats</Link></p>
-        </section>
+        </ResultView>
+        {r.abandoned && <p className="muted small countdown">An unfinished game counts as a loss.</p>}
+        <p className="countdown">Next puzzle in {countdown}</p>
+        <p className="countdown small"><Link href="/stats">See your stats</Link></p>
       </>
     );
   }
@@ -263,51 +287,61 @@ function HomeCard({home, puzzle, puzzleError, loading, countdown, firstTime, new
   const team = puzzle?.playerSpecies;
   return (
     <>
-      <p className="muted">Puzzle #{number} · {home.date}</p>
-      <section className="card">
-        {home.kind === 'resume' && home.fromYesterday && (
-          <p className="notice small">
-            Yesterday&apos;s game isn&apos;t finished. Finish it in the next {countdown} or it counts as a loss.
-            Today&apos;s puzzle unlocks after.
-          </p>
-        )}
-        <h2 className="card-title">Your team</h2>
-        {team ? (
-          <ol className="team-grid">
-            {team.map((s, i) => {
-              const set = puzzle?.playerSets?.[i];
-              const member = (
-                <>
-                  <Sprite species={s} size={72} />
-                  <span className="small">{s}</span>
-                </>
-              );
-              return (
-                <li key={s}>
-                  {set ? (
-                    <WithPokemonTip p={viewFromSet(set, i)} tapToggle tabIndex={0} role="button"
-                      aria-label={`Details: ${s}`} className="team-member">
-                      {member}
-                    </WithPokemonTip>
-                  ) : member}
-                </li>
-              );
-            })}
-          </ol>
-        ) : (
-          <p className="muted">{puzzleError ?? 'Loading…'}</p>
-        )}
-        <p className="muted small">
-          {puzzle?.playerSets && 'Tap or hover a Pokémon to see its set. '}
-          The opponent&apos;s team stays hidden until each Pokémon appears.
+      <PuzzleHead number={number} date={home.date} />
+      {home.kind === 'resume' && home.fromYesterday && (
+        <p className="notice small">
+          Yesterday&apos;s game isn&apos;t finished. Finish it in the next {countdown} or it counts as a loss.
+          Today&apos;s puzzle unlocks after.
         </p>
-        {puzzle?.par && (
-          <p className="par-line">
-            <strong>Par: {formatPar(puzzle.par)}</strong>
-            <span className="muted small"> · the AI&apos;s typical win with this team. Finish with more Pokémon
-              remaining, or as many in fewer turns, to beat it.</span>
-          </p>
-        )}
+      )}
+      <section className="matchup" aria-label="The matchup">
+        <div className="side you">
+          <h3>You</h3>
+          {team ? (
+            <ol className="team-grid">
+              {team.map((s, i) => {
+                const set = puzzle?.playerSets?.[i];
+                const member = (
+                  <>
+                    <Sprite species={s} size={44} />
+                    <span>{s}</span>
+                  </>
+                );
+                return (
+                  <li key={s}>
+                    {set ? (
+                      <WithPokemonTip p={viewFromSet(set, i)} tapToggle tabIndex={0} role="button"
+                        aria-label={`Details: ${s}`} className="team-member">
+                        {member}
+                      </WithPokemonTip>
+                    ) : <span className="team-member">{member}</span>}
+                  </li>
+                );
+              })}
+            </ol>
+          ) : (
+            <p className="small">{puzzleError ?? 'Loading…'}</p>
+          )}
+        </div>
+        <Bolt top="var(--you)" bottom="var(--foe)" />
+        <div className="side them">
+          <div className="side-head">
+            <h3>The AI</h3>
+            <span>Hidden until sent out</span>
+          </div>
+          <ul className="hidden-team" aria-label="Six hidden Pokémon">
+            {Array.from({length: 6}, (_, i) => <li key={i} aria-hidden>?</li>)}
+          </ul>
+        </div>
+      </section>
+      {puzzle?.par && (
+        <div className="par-row">
+          <span className="muted">Par</span>
+          <strong>{shortPar(puzzle.par)}</strong>
+          <Link href="/how-to-play#par" aria-label="How par works">How?</Link>
+        </div>
+      )}
+      <div className="home-action">
         {newerSave ? (
           <button className="primary wide" onClick={() => window.location.reload()}>Reload to play</button>
         ) : (
@@ -320,14 +354,14 @@ function HomeCard({home, puzzle, puzzleError, loading, countdown, firstTime, new
               else onPlay(puzzle, home.date);
             }}
           >
-            {loading ? 'Loading battle…' : home.kind === 'resume' ? `Resume (turn ${home.record.turns ?? 1})` : 'Play'}
+            {loading ? 'Loading battle…' : home.kind === 'resume' ? `Resume (turn ${home.record.turns ?? 1})` : 'Battle'}
           </button>
         )}
-        {home.kind === 'play' && !newerSave && <p className="muted small">One game a day. Once you press Play, today counts.</p>}
+        {home.kind === 'play' && !newerSave && <p className="muted small">One try a day. It counts once you start.</p>}
         {home.kind === 'play' && firstTime && (
           <p className="small">New here? <Link href="/how-to-play">How to play</Link></p>
         )}
-      </section>
+      </div>
     </>
   );
 }

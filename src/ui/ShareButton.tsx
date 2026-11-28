@@ -7,7 +7,7 @@ import {useEffect, useRef, useState} from 'react';
  * otherwise copies it to the clipboard with a "Copied" toast. If neither is
  * available, shows the text selected so it can be copied by hand.
  */
-export function ShareButton({text, className = 'primary'}: {text: string; className?: string}) {
+export function ShareButton({text, className = 'primary wide'}: {text: string; className?: string}) {
   const [toast, setToast] = useState<string | null>(null);
   const [manual, setManual] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
@@ -41,7 +41,7 @@ export function ShareButton({text, className = 'primary'}: {text: string; classN
 
   return (
     <div className="share">
-      <button className={className} onClick={share}>Share</button>
+      <button className={className} onClick={share}>Share result</button>
       {toast && <div className="toast" role="status">{toast}</div>}
       {manual && (
         <textarea ref={area} className="share-text" readOnly rows={text.split('\n').length} value={text}

@@ -47,3 +47,30 @@ export function textOn(hex: string) {
   const vsDark = (l + 0.05) / (luminance('#18181b') + 0.05);
   return vsDark > vsWhite ? '#18181b' : '#ffffff';
 }
+
+/** `hex` mixed into `base`: 0 is all base, 1 is all hex. */
+function mix(hex: string, base: string, amount: number) {
+  const channel = (c: string, i: number) => parseInt(c.slice(i, i + 2), 16);
+  return '#' + [1, 3, 5]
+    .map(i => Math.round(channel(base, i) + (channel(hex, i) - channel(base, i)) * amount).toString(16).padStart(2, '0'))
+    .join('');
+}
+
+/**
+ * A type's pale fill and edge, for light and dark, as custom properties. Pair
+ * with the `typed` class, which picks the set. (No color-mix: iOS 15 lacks it.)
+ */
+export function typeVars(type: string): Record<`--${string}`, string> {
+  const color = TYPE_COLORS[type] ?? '#71717a';
+  return {
+    '--t': mix(color, '#ffffff', 0.13),
+    '--te': mix(color, '#ffffff', 0.45),
+    '--td': mix(color, '#25252d', 0.24),
+    '--tde': mix(color, '#25252d', 0.55),
+  };
+}
+
+/** Par in the short form the screens use: "5 left in 24 turns". */
+export function shortPar(p: {left: number; turns: number}) {
+  return `${p.left} left in ${p.turns} ${p.turns === 1 ? 'turn' : 'turns'}`;
+}

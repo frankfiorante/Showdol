@@ -2,7 +2,7 @@
 
 import type {ReactNode} from 'react';
 import type {MoveOption} from '@/engine/view';
-import {typeStyle} from './format';
+import {typeVars} from './format';
 import {Tooltip, useTooltip} from './Tooltip';
 
 function priorityText(priority: number) {
@@ -18,9 +18,9 @@ export function MoveTip({move}: {move: MoveOption}) {
   const priority = priorityText(move.priority);
   return (
     <div className="tip move-tip">
-      <div className="tip-head"><strong>{move.name}</strong></div>
+      <div className="tip-head tip-band typed" style={typeVars(move.type)}><strong>{move.name}</strong></div>
       <div className="tip-row">
-        <span className="type" style={typeStyle(move.type)}>{move.type}</span>
+        <span className="type typed" style={typeVars(move.type)}>{move.type}</span>
         <span className={`category ${move.category.toLowerCase()}`}>{move.category}</span>
       </div>
       {move.category !== 'Status' && (
@@ -41,11 +41,11 @@ export function MoveTip({move}: {move: MoveOption}) {
 
 /** Wraps a move button so hovering / long-pressing / focusing it shows the move's details. */
 export function WithMoveTip({move, children}: {move: MoveOption; children: ReactNode}) {
-  const {open, anchor, id, triggerProps} = useTooltip();
+  const {triggerProps, ...tip} = useTooltip();
   return (
     <>
       <span {...triggerProps} className="tip-trigger">{children}</span>
-      <Tooltip open={open} anchor={anchor} id={id}><MoveTip move={move} /></Tooltip>
+      <Tooltip {...tip}><MoveTip move={move} /></Tooltip>
     </>
   );
 }

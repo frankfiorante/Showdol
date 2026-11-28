@@ -4,11 +4,10 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import type {BattleView} from '@/engine/view';
 import {loadPractice, stepPractice, writePractice, type PracticeRecord} from '@/game/practice';
 import {loadSave, writeSave, type Settings} from '@/game/storage';
-import {BattleScreen, ResultSummary} from '@/ui/BattleScreen';
+import {BattleScreen} from '@/ui/BattleScreen';
 import {Footer, Nav} from '@/ui/Nav';
+import {ResultView} from '@/ui/ResultView';
 import {randomSeed, useBattle} from '@/ui/useBattle';
-
-const HEADLINE = {player: 'You won!', ai: 'You lost', tie: 'Tie'} as const;
 
 /**
  * Practice: random teams on both sides, made in the browser for every game.
@@ -81,13 +80,13 @@ export function Practice() {
   }
 
   if (rec === undefined || !settings) {
-    return <main><Nav /><h1 className="page-title">Practice</h1><p className="muted">Loading…</p></main>;
+    return <main><Nav mode="practice" /><h1 className="sr-only">Practice</h1><p className="muted">Loading…</p></main>;
   }
 
   if (battle.error) {
     return (
       <main>
-        <Nav />
+        <Nav mode="practice" />
         <section className="card">
           {battle.error.replayFailed ? (
             <>
@@ -140,39 +139,39 @@ export function Practice() {
   const result = rec?.status === 'finished' ? rec.result : undefined;
   return (
     <main>
-      <Nav />
-      <h1 className="page-title">Practice</h1>
-      {!storageOk && (
-        <p className="notice small">This browser isn&apos;t saving progress (private mode or storage blocked).</p>
-      )}
-      <section className="card">
-        <p>
-          Random teams on both sides, new every game. Practice games don&apos;t count toward your stats or streaks,
-          and you can play as many as you like.
-        </p>
-        {rec?.status === 'in_progress' ? (
-          <>
-            <button className="primary wide" disabled={loading} onClick={() => resume(rec)}>
-              {loading ? 'Loading battle…' : `Resume (turn ${rec.turns ?? 1})`}
-            </button>
-            <p className="muted small">
-              Only one practice game is saved. <button className="link" disabled={loading} onClick={newGame}>Start a new
-              one</button> to replace it.
-            </p>
-          </>
-        ) : (
-          <button className="primary wide" disabled={loading} onClick={newGame}>
-            {loading ? 'Loading battle…' : result ? 'New game' : 'Play'}
-          </button>
+      <Nav mode="practice" />
+      <div className="home">
+        {!storageOk && (
+          <p className="notice small">This browser isn&apos;t saving progress (private mode or storage blocked).</p>
         )}
-      </section>
-      {result && (
-        <section className="card result">
-          <p className="muted small">Last practice game</p>
-          <h2>{HEADLINE[result.winner]}</h2>
-          <ResultSummary won={result.winner === 'player'} {...result} aiSeen={undefined} />
-        </section>
-      )}
+        <div className="puzzle-head">
+          <h1>Practice</h1>
+          <span className="muted small">As many as you like</span>
+        </div>
+        <p className="muted">New random teams for both sides every game. Doesn&apos;t count toward your stats or streaks.</p>
+        <div className="home-action">
+          {rec?.status === 'in_progress' ? (
+            <>
+              <button className="primary wide" disabled={loading} onClick={() => resume(rec)}>
+                {loading ? 'Loading battle…' : `Resume (turn ${rec.turns ?? 1})`}
+              </button>
+              <p className="muted small">
+                Only one practice game is saved. <button className="link" disabled={loading} onClick={newGame}>Start a new
+                one</button> to replace it.
+              </p>
+            </>
+          ) : (
+            <button className="primary wide" disabled={loading} onClick={newGame}>
+              {loading ? 'Loading battle…' : result ? 'New game' : 'Battle'}
+            </button>
+          )}
+        </div>
+        {result && (
+          <ResultView outcome={result.winner === 'player' ? 'won' : result.winner === 'ai' ? 'lost' : 'tie'}
+            label="Last practice game" turns={result.turns} myFainted={result.myFainted} aiRemaining={result.aiRemaining}
+            forfeited={result.forfeited} aiTeam={result.aiTeam} />
+        )}
+      </div>
       <Footer />
     </main>
   );

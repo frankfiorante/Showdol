@@ -81,6 +81,13 @@ const notices: Notice[] = [
   },
   {title: 'Pokémon damage calculator', packages: [withVersion('@smogon/calc')], spdx: 'MIT', license: licenseOf('@smogon/calc', 'smogon-damage-calc.txt')},
   {title: 'ts-chacha20', packages: [withVersion('ts-chacha20')], spdx: 'MIT', license: licenseOf('ts-chacha20')},
+  {title: 'Figtree font', packages: [withVersion('@fontsource-variable/figtree')], spdx: 'OFL-1.1', license: licenseOf('@fontsource-variable/figtree')},
+  {
+    title: 'Bricolage Grotesque font',
+    packages: [withVersion('@fontsource-variable/bricolage-grotesque')],
+    spdx: 'OFL-1.1',
+    license: licenseOf('@fontsource-variable/bricolage-grotesque'),
+  },
 ];
 
 const rule = '='.repeat(79);

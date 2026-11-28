@@ -4,13 +4,13 @@ import type {ReactNode} from 'react';
 import type {PlayerSetInfo} from '@/engine/puzzle';
 import type {PokemonView} from '@/engine/view';
 import {boostMultiplier} from '@/engine/boosts';
-import {STATUS_LABELS, hpPercent, typeStyle} from './format';
+import {STATUS_LABELS, hpPercent, typeVars} from './format';
 import {Tooltip, useTooltip} from './Tooltip';
 
 const STAT_LABELS: [string, string][] = [['atk', 'Atk'], ['def', 'Def'], ['spa', 'SpA'], ['spd', 'SpD'], ['spe', 'Spe']];
 
 function Badge({type}: {type: string}) {
-  return <span className="type" style={typeStyle(type)}>{type}</span>;
+  return <span className="type typed" style={typeVars(type)}>{type}</span>;
 }
 
 /**
@@ -22,7 +22,7 @@ export function PokemonTip({p, foe}: {p: PokemonView; foe?: boolean}) {
   const pct = Math.ceil(hpPercent(p.hp, p.maxhp));
   return (
     <div className="tip">
-      <div className="tip-head">
+      <div className="tip-head tip-band typed" style={typeVars(p.types[0])}>
         <strong>{p.species}</strong>
         <span className="muted"> L{p.level}</span>
         {foe && p.transformed && <span className="muted"> · {p.name} (transformed)</span>}
@@ -142,14 +142,14 @@ export function WithPokemonTip({p, foe, tapToggle, children, className, as = 'sp
   className?: string;
   as?: 'span' | 'div';
 } & React.HTMLAttributes<HTMLElement>) {
-  const {open, anchor, id, triggerProps} = useTooltip({tapToggle});
+  const {triggerProps, ...tip} = useTooltip({tapToggle});
   const Tag = as;
   return (
     <>
       <Tag {...rest} {...triggerProps} className={`tip-trigger ${className ?? ''}`}>
         {children}
       </Tag>
-      <Tooltip open={open} anchor={anchor} id={id}><PokemonTip p={p} foe={foe} /></Tooltip>
+      <Tooltip {...tip}><PokemonTip p={p} foe={foe} /></Tooltip>
     </>
   );
 }

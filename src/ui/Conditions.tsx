@@ -199,7 +199,7 @@ export function ConditionBadge({c, kind, owner, compact}: {
   /** Icon and short name only, for volatiles next to the HP bar. */
   compact?: boolean;
 }) {
-  const {open, anchor, id, triggerProps} = useTooltip({tapToggle: true});
+  const {triggerProps, ...tip} = useTooltip({tapToggle: true});
   const info = conditionInfo(c, kind);
   const label = [c.name, c.layers && `${c.layers} layers`, c.turns && `${turnsShort(c.turns)} turns left`]
     .filter(Boolean).join(', ');
@@ -212,7 +212,7 @@ export function ConditionBadge({c, kind, owner, compact}: {
         {c.layers && <span className="cond-layers">×{c.layers}</span>}
         {c.turns && <span className="cond-turns" aria-hidden>{turnsShort(c.turns)}</span>}
       </span>
-      <Tooltip open={open} anchor={anchor} id={id}><ConditionTip c={c} info={info} owner={owner} /></Tooltip>
+      <Tooltip {...tip}><ConditionTip c={c} info={info} owner={owner} /></Tooltip>
     </>
   );
 }

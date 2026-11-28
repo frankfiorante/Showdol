@@ -1,5 +1,8 @@
 import type {Metadata, Viewport} from 'next';
 import Script from 'next/script';
+// Self-hosted fonts (see /credits): nothing is requested from a font service.
+import '@fontsource-variable/figtree';
+import '@fontsource-variable/bricolage-grotesque/wght.css';
 import './globals.css';
 
 const title = 'Showdol: Daily Pokémon Random Battle vs. AI';
@@ -15,7 +18,15 @@ export const metadata: Metadata = {
   twitter: {card: 'summary_large_image', title, description},
 };
 
-export const viewport: Viewport = {width: 'device-width', initialScale: 1};
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  // The browser's own bars match the page (--bg in globals.css).
+  themeColor: [
+    {media: '(prefers-color-scheme: light)', color: '#f7f4ee'},
+    {media: '(prefers-color-scheme: dark)', color: '#17171c'},
+  ],
+};
 
 export default function RootLayout({children}: {children: React.ReactNode}) {
   return (
