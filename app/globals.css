@@ -408,8 +408,8 @@ textarea.code { margin: 8px 0; }
   background: var(--surface); color: var(--fg); border: 1px solid var(--border); border-radius: 14px;
   padding: 10px 12px; box-shadow: 0 8px 28px rgba(0, 0, 0, .25); font-size: 13px; line-height: 1.4; pointer-events: none;
 }
-/* Touch: docked to the half of the screen your finger isn't on. A tap on it closes it. */
-.tooltip.docked { width: min(420px, calc(100vw - 16px)); pointer-events: auto; }
+/* Opened by touch, it takes the tap that closes it, so nothing underneath is pressed. */
+.tooltip.touch { pointer-events: auto; }
 .tip-head { font-size: 15px; }
 .tip-head strong { font-family: var(--display); font-size: 17px; }
 .tip-band { margin: -10px -12px 8px; padding: 9px 12px; background: var(--tint); border-bottom: 1px solid var(--tint-edge); }

@@ -8,8 +8,8 @@ const LONG_PRESS_MS = 400;
 /**
  * Tooltip behavior like Showdown's: hover with a mouse, long-press on touch
  * (it stays open after lifting the finger until the next tap), and keyboard
- * focus. A long press never also triggers the element's click. Touch opens
- * it as a docked sheet, so the finger doesn't cover it.
+ * focus. A long press never also triggers the element's click. Opened by
+ * touch, a tap on the tooltip closes it.
  */
 export function useTooltip({tapToggle = false}: {tapToggle?: boolean} = {}) {
   const [open, setOpen] = useState(false);
@@ -29,7 +29,7 @@ export function useTooltip({tapToggle = false}: {tapToggle?: boolean} = {}) {
     if (!open) return;
     const outside = (e: PointerEvent) => {
       const target = e.target as Element;
-      // A docked sheet closes on its own click, so the tap can't reach what's under it.
+      // Opened by touch, it closes on its own click, so the tap can't reach what's under it.
       if (!anchor.current?.contains(target) && !target.closest?.(`[id="${id}"]`)) setOpen(false);
     };
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
@@ -93,18 +93,18 @@ export function useTooltip({tapToggle = false}: {tapToggle?: boolean} = {}) {
     onBlur: () => setOpen(false),
   };
 
-  return {open, anchor, id, triggerProps, docked: touch.current, close};
+  return {open, anchor, id, triggerProps, touch: touch.current, close};
 }
 
 /**
- * Positions itself above (or below) the anchor, kept inside the viewport.
- * Docked, it sits at the top or bottom edge, away from the anchor.
+ * Positions itself above the anchor (so a finger doesn't cover it), or below
+ * when there's no room above, kept inside the viewport.
  */
-export function Tooltip({open, anchor, id, docked, close, children}: {
+export function Tooltip({open, anchor, id, touch, close, children}: {
   open: boolean;
   anchor: React.RefObject<HTMLElement | null>;
   id: string;
-  docked?: boolean;
+  touch?: boolean;
   close: () => void;
   children: ReactNode;
 }) {
@@ -119,21 +119,18 @@ export function Tooltip({open, anchor, id, docked, close, children}: {
     const a = anchor.current.getBoundingClientRect();
     const b = box.current.getBoundingClientRect();
     const margin = 8;
-    if (docked) {
-      const lowerHalf = a.top + a.height / 2 > window.innerHeight / 2;
-      setPos({left: (window.innerWidth - b.width) / 2, top: lowerHalf ? margin : window.innerHeight - b.height - margin});
-      return;
-    }
     const left = Math.min(Math.max(margin, a.left + a.width / 2 - b.width / 2), window.innerWidth - b.width - margin);
     const above = a.top - b.height - margin;
     const below = a.bottom + margin;
-    const top = above >= margin || below + b.height > window.innerHeight ? Math.max(margin, above) : below;
+    // Too tall for either side: use the roomier one, overlapping the anchor as little as possible.
+    const lowest = window.innerHeight - b.height - margin;
+    const top = above >= margin ? above : below <= lowest ? below : a.top > window.innerHeight - a.bottom ? margin : Math.max(margin, lowest);
     setPos({left, top});
-  }, [open, anchor, docked, children]);
+  }, [open, anchor, children]);
 
   if (!open || typeof document === 'undefined') return null;
   return createPortal(
-    <div ref={box} id={id} role="tooltip" className={`tooltip ${docked ? 'docked' : ''}`} onClick={close}
+    <div ref={box} id={id} role="tooltip" className={`tooltip ${touch ? 'touch' : ''}`} onClick={close}
       style={pos ? {left: pos.left, top: pos.top} : {left: 0, top: 0, visibility: 'hidden'}}>
       {children}
     </div>,
