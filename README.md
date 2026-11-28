@@ -35,7 +35,7 @@ pnpm start        # serves out/
 | `pnpm ai:watch YYYY-MM-DD` | Prints a compact log of one AI-vs-AI battle on that day's matchup |
 | `pnpm sprites:fetch` | Downloads any missing sprites for species Gen 9 Random Battle can roll into `public/sprites/gen5/` and rewrites the index (`--dry-run` lists them) |
 | `pnpm hints:gen` | Rewrites `src/data/randbats-hints.json`: each species' possible abilities and Speed spread, for the opponent tooltip. Rerun after upgrading `@pkmn/randoms` |
-| `pnpm icons:gen` | Renders the logo and link preview from `brand/mark.svg` and `brand/og.svg` into the favicon, Apple touch icon, home-screen icons and `app/opengraph-image.png`. Run on macOS (the preview uses system fonts) |
+| `pnpm icons:gen` | Renders the logo and link preview from `brand/mark.svg` and `brand/og.svg` into the favicon, Apple touch icon, home-screen icons and `app/opengraph-image.png`. |
 | `pnpm notices:gen` | Rewrites `public/third-party-licenses.txt`, the license notices for third-party code that ships to the browser (linked from `/credits`). Rerun after upgrading or adding a package the browser uses |
 | `pnpm daily:check` | Unit checks for dates, puzzle numbers, the save format, the daily lock, stats, share text and export/import (runs in a time zone with daylight saving time) |
 | `pnpm spike:bots` | Random bot vs random bot on a puzzle, in Node. Takes `--date`, `--n` and `--replay` |

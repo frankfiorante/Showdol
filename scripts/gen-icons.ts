@@ -4,9 +4,6 @@
  * only after editing brand/mark.svg or brand/og.svg.
  *
  *   pnpm icons:gen
- *
- * og.svg uses a macOS system font (Arial Rounded MT Bold), so render it on
- * macOS to get the same result.
  */
 import {copyFileSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
