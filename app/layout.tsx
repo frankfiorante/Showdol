@@ -4,6 +4,7 @@ import Script from 'next/script';
 import '@fontsource-variable/figtree';
 import '@fontsource-variable/bricolage-grotesque/wght.css';
 import './globals.css';
+import {DiscordActivity} from '@/ui/DiscordActivity';
 
 const title = 'Showdol: Daily Pokémon Random Battle vs. AI';
 const description = 'A free daily Pokémon Random Battle in your browser. Everyone gets the same team against the same AI. One battle a day.';
@@ -31,7 +32,10 @@ export const viewport: Viewport = {
 export default function RootLayout({children}: {children: React.ReactNode}) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        {children}
+        <DiscordActivity />
+      </body>
       {/* Cloudflare Web Analytics: counts real browser visits (bots that don't run JS aren't counted). */}
       <Script
         src="https://static.cloudflareinsights.com/beacon.min.js"

@@ -33,7 +33,7 @@ const withVersion = (name: string) => `${name}@${pkg(name).version}`;
 
 /** The package's own license file, or the upstream repo's when the package doesn't include one. */
 function licenseOf(name: string, fallback?: string) {
-  for (const f of ['LICENSE', 'LICENSE.md', 'license.md', 'LICENSE.txt']) {
+  for (const f of ['LICENSE', 'LICENSE.md', 'license.md', 'LICENSE.txt', 'LICENCE.md']) {
     const file = join(pkg(name).path, f);
     if (existsSync(file)) return readFileSync(file, 'utf8');
   }
@@ -80,6 +80,21 @@ const notices: Notice[] = [
     license: licenseOf('@pkmn/randoms', 'pkmn-ps.txt'),
   },
   {title: 'Pokémon damage calculator', packages: [withVersion('@smogon/calc')], spdx: 'MIT', license: licenseOf('@smogon/calc', 'smogon-damage-calc.txt')},
+  {
+    title: 'Discord Embedded App SDK',
+    packages: [withVersion('@discord/embedded-app-sdk')],
+    note: 'Loaded only when Showdol runs as a Discord Activity.',
+    spdx: 'MIT',
+    license: licenseOf('@discord/embedded-app-sdk'),
+  },
+  // The SDK ships its own copies of these (in its output/lib). big-integer (Unlicense) and tslib (0BSD) need no notice.
+  ...['zod', 'uuid', 'eventemitter3', 'decimal.js-light', 'lodash.transform'].map(name => ({
+    title: name,
+    packages: [name],
+    note: `Bundled inside @discord/embedded-app-sdk@${pkg('@discord/embedded-app-sdk').version}.`,
+    spdx: 'MIT',
+    license: licenseOf(name),
+  })),
   {title: 'ts-chacha20', packages: [withVersion('ts-chacha20')], spdx: 'MIT', license: licenseOf('ts-chacha20')},
   {title: 'Figtree font', packages: [withVersion('@fontsource-variable/figtree')], spdx: 'OFL-1.1', license: licenseOf('@fontsource-variable/figtree')},
   {
