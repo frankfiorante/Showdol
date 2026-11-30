@@ -15,12 +15,12 @@ const turnsText = (n?: number) => (n === undefined ? '' : ` in ${n} ${n === 1 ? 
  *   You: 5 Pokémon remaining, 22 turns
  *   Par: 3 Pokémon remaining, 30 turns
  *   🟩🟩⬛🟩🟩🟩
- *   showdol.example
+ *   https://showdol.com
  *
  * A loss keeps its headline (`L in 31 turns (AI had 2 Pokémon remaining)`) and still
  * shows par. Without a par (older puzzle files) a win reads `W in 23 turns`.
  */
-export function shareText(r: ShareableResult, host?: string): string {
+export function shareText(r: ShareableResult): string {
   const left = pokemonLeft(r);
   const mine = left !== undefined && r.turns !== undefined ? {left, turns: r.turns} : undefined;
 
@@ -35,6 +35,6 @@ export function shareText(r: ShareableResult, host?: string): string {
   if (r.won && r.par && mine) lines.push(`You: ${formatPar(mine)}`);
   if (r.par) lines.push(`Par: ${formatPar(r.par)}`);
   if (r.myFainted) lines.push(r.myFainted.map(f => (f ? '⬛' : '🟩')).join(''));
-  if (host) lines.push(host);
+  lines.push('https://showdol.com');
   return lines.join('\n');
 }

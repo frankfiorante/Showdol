@@ -456,7 +456,7 @@ function ResultPanel({result, puzzleNumber, par, onDone, onNewGame}: {
       turns={result.turns} myFainted={result.myFainted} aiRemaining={result.aiRemaining} forfeited={result.forfeited}
       aiTeam={result.aiTeam} aiSeen={puzzleNumber === undefined ? undefined : result.aiSeen} par={par}>
       {puzzleNumber !== undefined && (
-        <ShareButton text={shareText({...result, puzzleNumber, par, won}, window.location.host)} />
+        <ShareButton text={shareText({...result, puzzleNumber, par, won})} />
       )}
       {onNewGame && <button className="primary" onClick={onNewGame}>New game</button>}
       <button onClick={onDone}>Done</button>

@@ -278,19 +278,19 @@ await test('parseSave keeps a valid par and drops a malformed one', () => {
 
 await test('share text matches the PLAN format', () => {
   const par = {left: 3, turns: 30};
-  assert.equal(shareText({...won(5), puzzleNumber: 12, turns: 22, par, won: true}, 'showdol.example'),
-    'Showdol #12 · W · Beat par ⭐\nYou: 5 Pokémon remaining, 22 turns\nPar: 3 Pokémon remaining, 30 turns\n🟩🟩🟩🟩🟩⬛\nshowdol.example');
+  assert.equal(shareText({...won(5), puzzleNumber: 12, turns: 22, par, won: true}),
+    'Showdol #12 · W · Beat par ⭐\nYou: 5 Pokémon remaining, 22 turns\nPar: 3 Pokémon remaining, 30 turns\n🟩🟩🟩🟩🟩⬛\nhttps://showdol.com');
   assert.equal(shareText({...won(3), puzzleNumber: 12, turns: 30, par, won: true}).split('\n')[0], 'Showdol #12 · W · Matched par');
   assert.equal(shareText({...won(3), puzzleNumber: 12, turns: 31, par, won: true}).split('\n')[0], 'Showdol #12 · W · Missed par');
   assert.equal(shareText({...lost(), puzzleNumber: 12, turns: 31, par, won: false}),
-    'Showdol #12 · L in 31 turns (AI had 2 Pokémon remaining)\nPar: 3 Pokémon remaining, 30 turns\n⬛⬛⬛⬛⬛⬛');
+    'Showdol #12 · L in 31 turns (AI had 2 Pokémon remaining)\nPar: 3 Pokémon remaining, 30 turns\n⬛⬛⬛⬛⬛⬛\nhttps://showdol.com');
   // Without a par (older puzzle files) the old headline stays.
-  assert.equal(shareText({...won(3), puzzleNumber: 12, turns: 23, won: true}, 'showdol.example'),
-    'Showdol #12 · W in 23 turns\n🟩🟩🟩⬛⬛⬛\nshowdol.example');
+  assert.equal(shareText({...won(3), puzzleNumber: 12, turns: 23, won: true}),
+    'Showdol #12 · W in 23 turns\n🟩🟩🟩⬛⬛⬛\nhttps://showdol.com');
   assert.equal(shareText({...lost(), puzzleNumber: 12, turns: 31, won: false}),
-    'Showdol #12 · L in 31 turns (AI had 2 Pokémon remaining)\n⬛⬛⬛⬛⬛⬛');
+    'Showdol #12 · L in 31 turns (AI had 2 Pokémon remaining)\n⬛⬛⬛⬛⬛⬛\nhttps://showdol.com');
   assert.equal(shareText({...lost({forfeited: true}), puzzleNumber: 3, won: false}).split('\n')[0], 'Showdol #3 · L (forfeit)');
-  assert.equal(shareText({puzzleNumber: 4, won: false, abandoned: true}), 'Showdol #4 · L (unfinished)');
+  assert.equal(shareText({puzzleNumber: 4, won: false, abandoned: true}), 'Showdol #4 · L (unfinished)\nhttps://showdol.com');
   assert.equal(shareText({...won(6), puzzleNumber: 1, turns: 1, won: true}).split('\n')[0], 'Showdol #1 · W in 1 turn');
 });
 

@@ -274,7 +274,7 @@ function HomeCard({home, puzzle, puzzleError, loading, countdown, firstTime, new
         <ResultView outcome={won ? 'won' : 'lost'} title={r.abandoned ? 'Not finished' : undefined}
           turns={r.abandoned ? undefined : r.turns} myFainted={r.myFainted} aiRemaining={r.aiRemaining}
           forfeited={r.forfeited} aiTeam={r.aiTeam} aiSeen={r.aiSeen} par={r.par}>
-          <ShareButton text={shareText({...r, won}, window.location.host)} />
+          <ShareButton text={shareText({...r, won})} />
         </ResultView>
         {r.abandoned && <p className="muted small countdown">An unfinished game counts as a loss.</p>}
         <p className="countdown">Next puzzle in {countdown}</p>
