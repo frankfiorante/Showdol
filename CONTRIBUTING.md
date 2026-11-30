@@ -28,7 +28,7 @@ pnpm install
 pnpm dev          # http://localhost:3000
 ```
 
-The [README](README.md) explains how the pieces fit together and lists every script.
+[How Showdol works](docs/architecture.md) explains how the pieces fit together, and [Scripts](docs/scripts.md) lists every script.
 
 ## Before you open a pull request
 
@@ -39,6 +39,7 @@ pnpm typecheck
 pnpm gen:puzzle --check   # every puzzle file still regenerates identically
 pnpm daily:check
 pnpm session:check
+pnpm discord:check
 pnpm build
 ```
 

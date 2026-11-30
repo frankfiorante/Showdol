@@ -2,7 +2,7 @@
  * Heuristic AI: scores every legal option and picks the best, with a small
  * seeded chance of taking the runner-up. Works for either side.
  *
- * It sees the whole battle (including the player's full team), per PLAN.md.
+ * It sees the whole battle (including the player's full team), per docs/plan.md.
  * Scores are in rough "points": ~100 for an attack that does a full HP bar.
  */
 import type {Battle, Pokemon, PRNG, Side} from '@pkmn/sim';
@@ -171,7 +171,7 @@ class Evaluator {
       options.push({choice: `move ${i + 1}`, score: plain.score});
       if (active.canTerastallize) {
         const tera = this.scoreMove(m.id, true, threatIfTera);
-        // One rule (PLAN.md): Tera only when it flips a knockout either way.
+        // One rule (docs/plan.md): Tera only when it flips a knockout either way.
         const flipsOurs = tera.pKO >= 0.5 && plain.pKO < 0.5;
         const flipsTheirs = threat.pKO >= 0.5 && threatIfTera.pKO < 0.5;
         if (flipsOurs || flipsTheirs) options.push({choice: `move ${i + 1} terastallize`, score: tera.score + 5});
