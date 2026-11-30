@@ -25,4 +25,5 @@ jobs:
       - run: pnpm gen:puzzle --check
       - run: pnpm daily:check
       - run: pnpm session:check
+      - run: pnpm discord:check
       - run: pnpm build
