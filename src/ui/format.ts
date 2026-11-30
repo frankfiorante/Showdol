@@ -49,7 +49,7 @@ export function textOn(hex: string) {
 }
 
 /** `hex` mixed into `base`: 0 is all base, 1 is all hex. */
-function mix(hex: string, base: string, amount: number) {
+export function mix(hex: string, base: string, amount: number) {
   const channel = (c: string, i: number) => parseInt(c.slice(i, i + 2), 16);
   return '#' + [1, 3, 5]
     .map(i => Math.round(channel(base, i) + (channel(hex, i) - channel(base, i)) * amount).toString(16).padStart(2, '0'))

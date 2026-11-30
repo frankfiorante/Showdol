@@ -225,7 +225,7 @@ function Stage({view}: {view: BattleView}) {
           {foe && (
             <WithPokemonTip p={foe} foe tapToggle tabIndex={0} role="button" aria-label={`Details: opposing ${foe.species}`}>
               <Sprite key={`foe-${foe.name}`} species={foe.species} size={96} type={foe.types[0]}
-                hp={foe.hp} enter="foe" />
+                hp={foe.hp} enter="foe" tera={foe.terastallized} />
             </WithPokemonTip>
           )}
         </div>
@@ -236,7 +236,7 @@ function Stage({view}: {view: BattleView}) {
           {me && (
             <WithPokemonTip p={me} tapToggle tabIndex={0} role="button" aria-label={`Details: your ${me.species}`}>
               <Sprite key={`me-${me.name}`} species={me.species} size={112} back type={me.types[0]}
-                hp={me.hp} enter="me" />
+                hp={me.hp} enter="me" tera={me.terastallized} />
             </WithPokemonTip>
           )}
         </div>

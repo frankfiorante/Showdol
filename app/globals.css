@@ -217,6 +217,31 @@ button.danger { background: var(--foe); border-color: var(--foe); color: #fff; }
 }
 .platform .sprite { position: relative; z-index: 1; }
 .stage .platform .sprite { width: 80px !important; height: 80px !important; }
+
+/* Terastallized: a glow in the Tera type's color, a crystal sheen across the sprite, a gem overhead. */
+.tera-mon { position: relative; z-index: 1; display: inline-flex; }
+.tera-mon > .sprite { filter: drop-shadow(0 0 1.5px var(--tera)) drop-shadow(0 0 7px var(--tera-glow)); }
+.tera-sheen {
+  position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+  background: linear-gradient(115deg, transparent 44%, rgba(255, 255, 255, .55) 48.5%, var(--tera-shine) 50%, rgba(255, 255, 255, .55) 51.5%, transparent 56%) 0 0 / 300% 100% no-repeat;
+  mix-blend-mode: screen; animation: tera-sheen 3.2s ease-in-out infinite, tera-in .5s ease-out .35s backwards;
+}
+.tera-sheen.back { transform: scaleX(-1); }
+.tera-gem {
+  position: absolute; z-index: 3; left: 50%; top: -2px; width: 22px; height: 26px; margin-left: -11px; pointer-events: none;
+  filter: drop-shadow(0 0 4px var(--tera)) drop-shadow(0 1px 1px rgba(0, 0, 0, .5));
+  animation: tera-gem-in .6s cubic-bezier(.3, 1.6, .5, 1) .35s backwards, tera-float 2.4s ease-in-out .95s infinite;
+}
+.tera-gem .gem-body { fill: var(--tera); }
+.tera-gem.stellar .gem-body { fill: url(#tera-stellar); }
+.tera-gem .gem-light { fill: rgba(255, 255, 255, .55); }
+.tera-gem .gem-shade { fill: rgba(0, 0, 0, .22); }
+.tera-gem .gem-edge { fill: none; stroke: #fff; stroke-width: 1.2; stroke-linejoin: round; }
+@keyframes tera-sheen { 0%, 55% { background-position: 100% 0; } 100% { background-position: 0 0; } }
+@keyframes tera-in { from { opacity: 0; } }
+@keyframes tera-gem-in { from { opacity: 0; transform: translateY(10px) scale(.3); } }
+@keyframes tera-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
 .infobox {
   width: 100%; max-width: 240px; min-width: 0; padding: 5px 9px; border-radius: 11px;
   background: var(--surface); box-shadow: var(--shadow);
@@ -468,13 +493,14 @@ textarea.code { margin: 8px 0; }
   .platform { min-width: 220px; min-height: 180px; }
   .stage .platform .sprite { width: 144px !important; height: 144px !important; }
   .stage .me-row .platform .sprite { width: 192px !important; height: 192px !important; }
+  .tera-gem { top: -10px; width: 28px; height: 33px; margin-left: -14px; }
   .infobox { max-width: 280px; padding: 12px 14px; }
   .foe-roster { gap: 4px; }
   .roster-slot { height: 36px; }
   .roster-slot .sprite { width: 34px !important; height: 34px !important; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sprite.enter-foe, .sprite.enter-me, .sprite.hit, .reveal { animation: none; }
+  .sprite.enter-foe, .sprite.enter-me, .sprite.hit, .reveal, .tera-sheen, .tera-gem { animation: none; }
   .hpbar > div, .disclosure summary::after { transition: none; }
 }
 
