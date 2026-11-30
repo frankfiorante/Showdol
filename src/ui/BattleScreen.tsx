@@ -341,12 +341,16 @@ function Controls({view, pending, notice, onChoose, onForfeit, forfeitNote}: {
 
         {prompt?.kind === 'move' && (
           <div className={`moves ${tera ? 'tera-armed' : ''}`}>
-            {prompt.moves.map(m => (
-              <WithMoveTip key={m.slot} move={m}>
-                <MoveButton move={m} disabled={disabled || m.disabled}
-                  onClick={() => onChoose(`move ${m.slot}${tera ? ' terastallize' : ''}`)} />
-              </WithMoveTip>
-            ))}
+            {prompt.moves.map(move => {
+              // With Tera armed, show moves as they'll be after Terastallizing (e.g. Tera Blast's type).
+              const m = tera && move.tera ? {...move, ...move.tera} : move;
+              return (
+                <WithMoveTip key={m.slot} move={m}>
+                  <MoveButton move={m} disabled={disabled || m.disabled}
+                    onClick={() => onChoose(`move ${m.slot}${tera ? ' terastallize' : ''}`)} />
+                </WithMoveTip>
+              );
+            })}
           </div>
         )}
 

@@ -6,6 +6,7 @@ import {Protocol} from '@pkmn/protocol';
 import {LogFormatter} from '@pkmn/view';
 import {FORMAT} from './puzzle';
 import type {BotRequest} from './random-bot';
+import {moveTyping} from './move-type';
 import {decisionSeed, type Opponent} from './opponent';
 import {heuristicOpponent} from '@/ai/heuristic';
 import type {BattleResult, BattleView, ConditionView, MoveOption, PokemonView, Prompt, SideView, SpeedEstimate, SwitchOption} from './view';
@@ -195,7 +196,7 @@ export class BattleSession {
         lostItem: p.item || !known ? undefined : lostItem(known),
         ability: Dex.abilities.get(p.ability).name,
         moves: p.baseMoveSlots.map(m => m.move),
-        moveDetails: p.moveSlots.map(m => ({name: m.move, type: Dex.moves.get(m.id).type, pp: m.pp, maxpp: m.maxpp})),
+        moveDetails: p.moveSlots.map(m => ({name: m.move, type: moveTyping(this.sim, p, m.id).type, pp: m.pp, maxpp: m.maxpp})),
         teraType: p.teraType,
         terastallized: p.terastallized || undefined,
         stats: {...p.storedStats},
@@ -221,6 +222,12 @@ export class BattleSession {
       const transformed = !!p.volatiles.transform && !p.fainted;
       const species = transformed || !p.volatiles.transform ? p.speciesForme : p.baseSpeciesForme;
       const target = transformed ? this.transformTarget(p) : undefined;
+      const possibleAbilities = ability ? undefined : target ? [target.getAbility().name] : hintFor(species)?.abilities;
+      // Type moves with the sim, but leave out an ability the player can't know yet (e.g. an
+      // unrevealed -ate ability), so the move list doesn't give it away.
+      const simMon = this.sim.sides[1].pokemon.find(mon => `p2: ${mon.name}` === p.originalIdent);
+      const ignoreAbility = !ability && possibleAbilities?.length !== 1;
+      const moveType = (id: string) => simMon ? moveTyping(this.sim, simMon, id, {ignoreAbility}).type : Dex.moves.get(id).type;
       return {
         name: p.name,
         species,
@@ -237,9 +244,9 @@ export class BattleSession {
         lostItem: item ? undefined : lostItem(p),
         ability,
         moves: p.moveSlots.map(m => m.name),
-        moveDetails: p.moveSlots.map(m => ({name: m.name, type: Dex.moves.get(m.id).type, ...foePP(m)})),
+        moveDetails: p.moveSlots.map(m => ({name: m.name, type: moveType(m.id), ...foePP(m)})),
         terastallized: p.terastallized,
-        possibleAbilities: ability ? undefined : target ? [target.getAbility().name] : hintFor(species)?.abilities,
+        possibleAbilities,
         transformed,
         speed: foeSpeed(p, species, item, isActive && !!side.sideConditions.tailwind, target?.storedStats.spe),
       };
@@ -281,15 +288,22 @@ export class BattleSession {
     }
     if (!('active' in req) || !req.active) return null;
     const active = req.active[0];
-    const foeTypes = this.foeSide().active?.types ?? [];
+    const foe = this.foeSide().active;
+    const user = simSide.active[0];
+    const effectivenessOf = (typing: {type: string; category: string}) =>
+      typing.category === 'Status' || !foe ? undefined : effectiveness(typing.type, foe.types, !!foe.terastallized);
     const moves: MoveOption[] = active.moves.map((m, i) => {
       const move = Dex.moves.get(m.id);
+      const typing = moveTyping(this.sim, user, m.id);
+      const teraTyping = active.canTerastallize ? moveTyping(this.sim, user, m.id, {asTera: true}) : undefined;
+      const tera = teraTyping && (teraTyping.type !== typing.type || teraTyping.category !== typing.category)
+        ? {...teraTyping, effectiveness: effectivenessOf(teraTyping)}
+        : undefined;
       return {
         slot: i + 1,
         id: m.id,
         name: m.move,
-        type: move.type,
-        category: move.category,
+        ...typing,
         basePower: move.basePower,
         accuracy: move.accuracy,
         pp: m.pp ?? 0,
@@ -298,7 +312,8 @@ export class BattleSession {
         priority: move.priority,
         desc: move.shortDesc || move.desc,
         flags: moveFlags(move),
-        effectiveness: move.category === 'Status' || !foeTypes.length ? undefined : effectiveness(move.type, foeTypes),
+        effectiveness: effectivenessOf(typing),
+        tera,
       };
     });
     const trapped = !!active.trapped;
@@ -432,7 +447,9 @@ function moveFlags(move: ReturnType<typeof Dex.moves.get>): string[] {
 }
 
 /** Type-chart multiplier only: what the player could work out from the types shown. */
-function effectiveness(moveType: string, types: string[]) {
+function effectiveness(moveType: string, types: string[], terastallized: boolean) {
+  // Stellar hits Terastallized Pokémon super effectively and everything else neutrally.
+  if (moveType === 'Stellar') return terastallized ? 2 : 1;
   if (!Dex.getImmunity(moveType, types)) return 0;
   return 2 ** Dex.getEffectiveness(moveType, types);
 }

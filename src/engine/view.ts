@@ -73,6 +73,8 @@ export interface MoveOption {
    * (0, 0.25, 0.5, 1, 2, 4). Abilities aren't considered. Absent for status moves.
    */
   effectiveness?: number;
+  /** How the move changes if the user Terastallizes this turn (e.g. Tera Blast), when it does. */
+  tera?: {type: string; category: MoveOption['category']; effectiveness?: number};
 }
 
 export interface SwitchOption {
