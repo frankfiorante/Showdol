@@ -18,6 +18,8 @@ To check the config locally without deploying, run `pnpm build && npx wrangler@4
 
 Discord's Interactions Endpoint URL points at `https://showdol.com/discord/interactions`. The Worker checks each request's signature against `DISCORD_PUBLIC_KEY` in `wrangler.jsonc`. That's the app's public key from the Discord Developer Portal, so it isn't a secret. `pnpm discord:check` tests the endpoint locally.
 
+Anyone can add the app to a server with the [install link](https://discord.com/oauth2/authorize?client_id=1576779251632308234).
+
 ## Yearly puzzle refill
 
 Puzzle files run through **2027-11-24**. Before then, generate the next batch:

@@ -2,9 +2,11 @@
   <a href="https://showdol.com"><img src="app/opengraph-image.png" alt="Showdol: a cartoon kid in a backwards cap faces off against a grumpy robot. You vs. the AI. One Pokémon battle a day." width="600"></a>
 </p>
 
-<p align="center"><b>A daily Pokémon battle. You vs. the AI.</b><br><a href="https://showdol.com">Play today's battle at showdol.com</a></p>
+<p align="center"><b>A daily Pokémon battle. You vs. the AI.</b><br><a href="https://showdol.com">Play today's battle at showdol.com</a> · <a href="https://discord.com/oauth2/authorize?client_id=1576779251632308234">Add to Discord</a></p>
 
 Each day, everyone gets the same Gen 9 Random Battle team and faces the same AI team. Damage rolls, crits and misses are rolled separately for each player. Once you start, it counts: one try a day, with stats, streaks and spoiler-free share text. There's also a practice mode with fresh random teams every game.
+
+You can also play in Discord: [add Showdol to your server](https://discord.com/oauth2/authorize?client_id=1576779251632308234) and type `/showdol` to open it as an Activity.
 
 It runs entirely in the browser: no accounts, no backend, and no connection to Pokémon Showdown's servers.
 
