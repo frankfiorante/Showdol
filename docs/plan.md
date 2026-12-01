@@ -2,7 +2,7 @@
 
 _Last updated: Nov 27, 2026_
 
-> This is the original build plan, kept as a design record. The phase notes record what was actually built. For how the code works today, see the [README](README.md).
+> This is the original build plan, kept as a design record. The phase notes record what was actually built. For how the code works today, see [How Showdol works](architecture.md).
 
 ## Concept
 
