@@ -13,8 +13,8 @@ export const SCHEMA_VERSION = 1;
 
 export type GameStatus = 'in_progress' | 'won' | 'lost';
 
-export interface GameRecord {
-  puzzleNumber: number;
+/** What one battle saves. Shared by a daily game and its rematch. */
+export interface BattleRecord {
   status: GameStatus;
   /** Fixed at game start: damage rolls, crits, misses. */
   battleSeed: string;
@@ -33,12 +33,32 @@ export interface GameRecord {
   /** Per aiTeam entry: seen during the battle. A loss only shows these. */
   aiSeen?: boolean[];
   forfeited?: boolean;
+  startedAt: string;
+  finishedAt?: string;
+}
+
+/**
+ * The same day's teams played again with fresh seeds after the daily game was
+ * lost. Only the latest rematch is kept. It never counts in stats, streaks or
+ * the share text: those only read the daily game itself.
+ */
+export interface RematchRecord extends BattleRecord {
+  /** 1 for the first rematch, counting up. */
+  attempt: number;
+}
+
+export interface GameRecord extends BattleRecord {
+  puzzleNumber: number;
   /** Left unfinished past the next day's midnight; counted as a loss. */
   abandoned?: boolean;
   /** The day's par, copied from the puzzle file so stats don't need to fetch it. */
   par?: Par;
-  startedAt: string;
-  finishedAt?: string;
+  rematch?: RematchRecord;
+}
+
+/** True if a rematch can be started: the daily game was lost and no rematch is won or under way. */
+export function canRematch(rec: GameRecord): boolean {
+  return rec.status === 'lost' && (!rec.rematch || rec.rematch.status === 'lost');
 }
 
 export interface Settings {
@@ -62,11 +82,10 @@ export function emptySave(): SaveData {
 
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
 
-function isRecord(r: unknown): r is GameRecord {
+function isBattle(r: unknown): r is BattleRecord {
   if (!r || typeof r !== 'object') return false;
-  const g = r as GameRecord;
+  const g = r as BattleRecord;
   return (
-    typeof g.puzzleNumber === 'number' &&
     (g.status === 'in_progress' || g.status === 'won' || g.status === 'lost') &&
     typeof g.battleSeed === 'string' &&
     typeof g.aiSeed === 'string' &&
@@ -75,6 +94,9 @@ function isRecord(r: unknown): r is GameRecord {
     typeof g.startedAt === 'string'
   );
 }
+
+const isRecord = (r: unknown): r is GameRecord => isBattle(r) && typeof (r as GameRecord).puzzleNumber === 'number';
+const isRematch = (r: unknown): r is RematchRecord => isBattle(r) && typeof (r as RematchRecord).attempt === 'number';
 
 /** Parses stored JSON, dropping anything malformed rather than failing. */
 export function parseSave(raw: string | null): SaveData {
@@ -93,10 +115,10 @@ export function parseSave(raw: string | null): SaveData {
   const games: Record<string, GameRecord> = {};
   for (const [key, rec] of Object.entries(d.games ?? {})) {
     if (!DATE_KEY.test(key) || !isRecord(rec)) continue;
-    // A malformed par is dropped rather than the whole game.
-    const {par, ...rest} = rec;
+    // A malformed par or rematch is dropped rather than the whole game.
+    const {par, rematch, ...rest} = rec;
     const valid = readPar(par);
-    games[key] = valid ? {...rest, par: valid} : rest;
+    games[key] = {...rest, ...(valid && {par: valid}), ...(isRematch(rematch) && {rematch})};
   }
   return {
     schemaVersion: SCHEMA_VERSION,
@@ -171,7 +193,7 @@ export function writeSave(data: SaveData): SaveWrite {
   }
 }
 
-export function finishRecord(rec: GameRecord, result: BattleResult, inputLog: string[], now: Date): GameRecord {
+export function finishRecord<T extends BattleRecord>(rec: T, result: BattleResult, inputLog: string[], now: Date): T {
   return {
     ...rec,
     inputLog,

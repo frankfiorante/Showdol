@@ -35,6 +35,10 @@ export default function HowToPlay() {
           Once you press Battle, your luck is fixed for the day. Reloading the page brings back the exact same battle,
           so a bad critical hit can&apos;t be undone. You can close the tab and come back later.
         </p>
+        <p>
+          Lost? You can rematch the same teams with new luck until midnight, as many times as it takes to win. Only
+          your first battle counts toward your stats, streaks and share text.
+        </p>
       </section>
 
       <section className="prose">

@@ -31,10 +31,14 @@ interface Props {
   onDone: () => void;
   /** Practice only: start another game from the result panel. */
   onNewGame?: () => void;
+  /** Daily only: which rematch this is (1, 2, …). Absent for the daily game itself. */
+  rematch?: number;
+  /** Daily only: offered on the result panel after a loss. */
+  onRematch?: () => void;
 }
 
 export function BattleScreen(props: Props) {
-  const {puzzleNumber, par, view, log, latest, pending, notice, logExpanded, onToggleLog, onChoose, onForfeit, onDone, onNewGame} = props;
+  const {puzzleNumber, par, view, log, latest, pending, notice, logExpanded, onToggleLog, onChoose, onForfeit, onDone, onNewGame, rematch, onRematch} = props;
   function toggleLog() {
     const opening = !logExpanded;
     onToggleLog();
@@ -47,7 +51,7 @@ export function BattleScreen(props: Props) {
         {/* Leaving keeps the game: it resumes from the last answered turn. */}
         <button className="icon-btn" aria-label="Leave battle" disabled={pending} onClick={onDone}><ChevronLeft /></button>
         <div className="battle-title">
-          <h1>{puzzleNumber === undefined ? 'Practice' : `Puzzle #${puzzleNumber}`} · Turn {view.turn}</h1>
+          <h1>{puzzleNumber === undefined ? 'Practice' : `Puzzle #${puzzleNumber}${rematch ? ' rematch' : ''}`} · Turn {view.turn}</h1>
           <FieldBar view={view} />
         </div>
         <button className="quiet" aria-expanded={logExpanded} aria-controls="battle-log" onClick={toggleLog}>Log</button>
@@ -55,10 +59,12 @@ export function BattleScreen(props: Props) {
       <Stage view={view} />
       <LastTurn lines={latest} />
       {view.result ? (
-        <ResultPanel result={view.result} puzzleNumber={puzzleNumber} par={par} onDone={onDone} onNewGame={onNewGame} />
+        <ResultPanel result={view.result} puzzleNumber={puzzleNumber} par={par} rematch={rematch} onDone={onDone}
+          onNewGame={onNewGame} onRematch={onRematch} />
       ) : (
         <Controls view={view} pending={pending} notice={notice} onChoose={onChoose} onForfeit={onForfeit}
-          forfeitNote={puzzleNumber === undefined ? 'End this practice game?' : 'Forfeit counts as a loss.'} />
+          forfeitNote={puzzleNumber === undefined ? 'End this practice game?'
+            : rematch ? 'End this rematch? Your daily result stays the same.' : 'Forfeit counts as a loss.'} />
       )}
       {logExpanded && <BattleLog lines={log} />}
     </div>
@@ -453,23 +459,30 @@ function MoveButton({move, disabled, onClick}: {move: MoveOption; disabled: bool
   );
 }
 
-function ResultPanel({result, puzzleNumber, par, onDone, onNewGame}: {
+function ResultPanel({result, puzzleNumber, par, rematch, onDone, onNewGame, onRematch}: {
   result: BattleResult;
   puzzleNumber?: number;
   par?: Par;
+  rematch?: number;
   onDone: () => void;
   onNewGame?: () => void;
+  onRematch?: () => void;
 }) {
   const won = result.winner === 'player';
   return (
     // Practice teams are never played again, so even a loss reveals the whole opposing team.
     <ResultView outcome={won ? 'won' : result.winner === 'ai' ? 'lost' : 'tie'}
+      label={rematch ? `Rematch${rematch > 1 ? ` ${rematch}` : ''} · doesn't count` : undefined}
       turns={result.turns} myFainted={result.myFainted} aiRemaining={result.aiRemaining} forfeited={result.forfeited}
       aiTeam={result.aiTeam} aiSeen={puzzleNumber === undefined ? undefined : result.aiSeen} par={par}>
-      {puzzleNumber !== undefined && (
+      {/* Only the daily game itself is shared; a rematch never changes what the share says. */}
+      {puzzleNumber !== undefined && !rematch && (
         <ShareButton text={shareText({...result, puzzleNumber, par, won})} />
       )}
       {onNewGame && <button className="primary" onClick={onNewGame}>New game</button>}
+      {onRematch && !won && (
+        <button className={rematch ? 'primary' : undefined} onClick={onRematch}>{rematch ? 'Rematch again' : 'Rematch'}</button>
+      )}
       <button onClick={onDone}>Done</button>
     </ResultView>
   );

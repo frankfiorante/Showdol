@@ -2,7 +2,7 @@
  * Moving stats between devices without a backend: the save JSON, compressed
  * (deflate) and base64url-encoded behind a short prefix.
  */
-import {classifySave, parseSave, type GameRecord, type SaveData} from '@/game/storage';
+import {classifySave, parseSave, type BattleRecord, type GameRecord, type SaveData} from '@/game/storage';
 
 const PREFIX = 'SHOWDOL1-';
 
@@ -26,9 +26,9 @@ function fromBase64Url(text: string) {
 export async function encodeSave(save: SaveData): Promise<string> {
   // Seeds and input logs only exist to resume a game, so finished games leave
   // them out to keep the code short. Unfinished games keep everything.
+  const slim = <T extends BattleRecord>(b: T): T => (b.status === 'in_progress' ? b : {...b, battleSeed: '', aiSeed: '', inputLog: []});
   const games = Object.fromEntries(
-    Object.entries(save.games).map(([date, g]) =>
-      [date, g.status === 'in_progress' ? g : {...g, battleSeed: '', aiSeed: '', inputLog: []}]),
+    Object.entries(save.games).map(([date, g]) => [date, {...slim(g), ...(g.rematch && {rematch: slim(g.rematch)})}]),
   );
   const json = new TextEncoder().encode(JSON.stringify({schemaVersion: save.schemaVersion, games}));
   return PREFIX + toBase64Url(await pipe(json, new CompressionStream('deflate-raw')));

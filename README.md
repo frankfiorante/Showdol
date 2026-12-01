@@ -4,7 +4,7 @@
 
 <p align="center"><b>A daily Pokémon battle. You vs. the AI.</b><br><a href="https://showdol.com">Play today's battle at showdol.com</a> · <a href="https://discord.com/oauth2/authorize?client_id=1576779251632308234">Add to Discord</a></p>
 
-Each day, everyone gets the same Gen 9 Random Battle team and faces the same AI team. Damage rolls, crits and misses are rolled separately for each player. Once you start, it counts: one try a day, with stats, streaks and spoiler-free share text. There's also a practice mode with fresh random teams every game.
+Each day, everyone gets the same Gen 9 Random Battle team and faces the same AI team. Damage rolls, crits and misses are rolled separately for each player. Once you start, it counts: one try a day, with stats, streaks and spoiler-free share text. Lose, and you can rematch with fresh luck, but only the first try counts. There's also a practice mode with fresh random teams every game.
 
 You can also play in Discord: [add Showdol to your server](https://discord.com/oauth2/authorize?client_id=1576779251632308234) and type `/showdol` to open it as an Activity.
 

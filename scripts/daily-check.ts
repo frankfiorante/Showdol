@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import {addDays, dateKey, daysBetween, formatCountdown, LAUNCH_DATE, msUntilMidnight, puzzleNumber} from '@/game/daily';
 import {expireAbandoned, homeState} from '@/game/lock';
-import {BACKUP_KEY_PREFIX, classifySave, emptySave, finishRecord, parseSave, STORAGE_KEY, writeSave, type GameRecord, type SaveData} from '@/game/storage';
+import {BACKUP_KEY_PREFIX, canRematch, classifySave, emptySave, finishRecord, parseSave, STORAGE_KEY, writeSave, type GameRecord, type RematchRecord, type SaveData} from '@/game/storage';
 import {computeStats} from '@/game/stats';
 import {shareText} from '@/game/share';
 import {compareResults, parFromWins, parVerdict} from '@/game/par';
@@ -320,6 +320,48 @@ await test('merge: finished beats unfinished, earliest finish wins', () => {
   assert.equal(replaced, 1);
   assert.equal(merged.games['2026-11-24'].status, 'won');
   assert.equal(merged.games['2026-11-25'].status, 'won', 'kept the result that finished first');
+});
+
+await test('rematch: only after a loss, never counts, survives save and export', async () => {
+  const rematch = (over: Partial<RematchRecord> = {}): RematchRecord => ({
+    status: 'in_progress', battleSeed: 'sodium,cc', aiSeed: 'sodium,dd', inputLog: ['>p1 move 1'], attempt: 1,
+    startedAt: '2026-11-24T13:00:00.000Z', ...over,
+  });
+  const result = {winner: 'player' as const, turns: 18, myFainted: [false, false, false, false, true, true], aiRemaining: 0,
+    forfeited: false, aiTeam: ['A', 'B', 'C', 'D', 'E', 'F'], aiSeen: Array(6).fill(true)};
+  const beaten = finishRecord(rematch(), result, ['>p1 move 1'], new Date('2026-11-24T14:00:00Z'));
+  assert.equal(beaten.status, 'won');
+  assert.equal(beaten.attempt, 1);
+
+  assert.equal(canRematch(lost()), true);
+  assert.equal(canRematch(lost({rematch: rematch({status: 'lost', attempt: 2})})), true, 'again after a lost rematch');
+  assert.equal(canRematch(lost({rematch: rematch()})), false, 'one at a time');
+  assert.equal(canRematch(lost({rematch: beaten})), false, 'not after winning one');
+  assert.equal(canRematch(won(3)), false);
+  assert.equal(canRematch(rec()), false);
+
+  // Share text, stats, streaks and the lock only ever read the daily game.
+  const par = {left: 3, turns: 30};
+  const day = lost({par, rematch: beaten});
+  assert.equal(shareText({...day, won: false}), shareText({...lost({par}), won: false}));
+  const stats = computeStats(save({'2026-11-23': won(2), '2026-11-24': day}), '2026-11-24');
+  assert.equal(stats.wins, 1);
+  assert.equal(stats.losses, 1);
+  assert.equal(stats.currentStreak, 0);
+  assert.equal(stats.madePar, 0);
+  assert.equal(homeState(save({'2026-11-24': lost({rematch: rematch()})}), '2026-11-24').kind, 'done',
+    'a rematch in progress doesn\'t reopen the day');
+  assert.equal(expireAbandoned(save({'2026-11-20': lost({rematch: rematch()})}), '2026-11-24', new Date()), null);
+
+  // Saved and read back; a malformed rematch is dropped, not the game.
+  assert.deepEqual(parseSave(JSON.stringify(save({'2026-11-24': day}))).games['2026-11-24'], day);
+  const junk = JSON.stringify(save({'2026-11-24': {...lost(), rematch: {status: 'won'}} as unknown as GameRecord}));
+  assert.deepEqual(parseSave(junk).games['2026-11-24'], lost());
+
+  // Export slims a finished rematch like a finished game, and keeps one in progress.
+  const back = await decodeSave(await encodeSave(save({'2026-11-24': day, '2026-11-25': lost({rematch: rematch()})})));
+  assert.deepEqual(back.games['2026-11-24'].rematch, {...beaten, battleSeed: '', aiSeed: '', inputLog: []});
+  assert.deepEqual(back.games['2026-11-25'].rematch, rematch());
 });
 
 await test('practice save: parses, drops garbage, finishes', () => {

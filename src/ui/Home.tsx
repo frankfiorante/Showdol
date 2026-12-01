@@ -9,7 +9,7 @@ import type {PuzzleFile} from '@/engine/puzzle';
 import type {BattleView} from '@/engine/view';
 import {dateKey, formatCountdown, msUntilMidnight, puzzleNumber} from '@/game/daily';
 import {expireAbandoned, homeState, type HomeState} from '@/game/lock';
-import {finishRecord, loadSave, newerSaveStored, writeSave, type GameRecord, type SaveData, type SaveWrite} from '@/game/storage';
+import {canRematch, finishRecord, loadSave, newerSaveStored, writeSave, type GameRecord, type RematchRecord, type SaveData, type SaveWrite} from '@/game/storage';
 import {BattleScreen} from '@/ui/BattleScreen';
 import {Bolt} from '@/ui/Bolt';
 import {shortPar} from '@/ui/format';
@@ -47,6 +47,8 @@ export function Home() {
   const [save, setSave] = useState<SaveData | null>(null);
   /** Date of the game open in the battle screen, if any. */
   const [openDate, setOpenDate] = useState<string | null>(null);
+  /** Battle seed of the rematch open in the battle screen, if it's a rematch rather than the daily game. */
+  const [openRematch, setOpenRematch] = useState<string | null>(null);
   const [storage, setStorage] = useState<SaveWrite>('ok');
   const today = now ? dateKey(now) : null;
 
@@ -79,13 +81,21 @@ export function Home() {
       const latest = loadSave();
       const rec = latest.games[openDate] ?? save?.games[openDate];
       if (!rec) return;
+      if (openRematch) {
+        const r = rec.rematch;
+        // Another tab started a newer rematch; leave it alone.
+        if (r?.battleSeed !== openRematch) return;
+        const updated: RematchRecord = view.result ? finishRecord(r, view.result, inputLog, new Date()) : {...r, inputLog, turns: view.turn};
+        commit({...latest, games: {...latest.games, [openDate]: {...rec, rematch: updated}}});
+        return;
+      }
       // Games started before par existed pick it up when they finish.
       const par = rec.par ?? (loadedPuzzle?.date === openDate ? loadedPuzzle.par : undefined);
       const updated: GameRecord = view.result ? finishRecord({...rec, ...(par && {par})}, view.result, inputLog, new Date())
         : {...rec, inputLog, turns: view.turn};
       commit({...latest, games: {...latest.games, [openDate]: updated}});
     },
-    [openDate, save, commit, loadedPuzzle],
+    [openDate, openRematch, save, commit, loadedPuzzle],
   );
   const battle = useBattle(onStep);
 
@@ -122,20 +132,63 @@ export function Home() {
 
   function resume(p: PuzzleFile, date: string, rec: GameRecord) {
     setOpenDate(date);
+    setOpenRematch(null);
     battle.start({teams: p, battleSeed: rec.battleSeed, aiSeed: rec.aiSeed, inputLog: rec.inputLog});
+  }
+
+  /** Starts a new rematch of a lost daily game, or resumes the one in progress. */
+  function rematch(p: PuzzleFile, date: string) {
+    const latest = loadSave();
+    const rec = latest.games[date];
+    if (rec?.rematch?.status === 'in_progress') {
+      // Started in another tab meanwhile.
+      setSave(latest);
+      resumeRematch(p, date, rec.rematch);
+      return;
+    }
+    if (!rec || !canRematch(rec)) {
+      // Won in another tab meanwhile; show whatever state that left.
+      setSave(latest);
+      closeBattle();
+      return;
+    }
+    const next: RematchRecord = {
+      status: 'in_progress',
+      battleSeed: randomSeed(),
+      aiSeed: randomSeed(),
+      inputLog: [],
+      attempt: (rec.rematch?.attempt ?? 0) + 1,
+      startedAt: new Date().toISOString(),
+    };
+    commit({...latest, games: {...latest.games, [date]: {...rec, rematch: next}}});
+    setOpenDate(date);
+    setOpenRematch(next.battleSeed);
+    battle.start({teams: p, battleSeed: next.battleSeed, aiSeed: next.aiSeed});
+  }
+
+  function resumeRematch(p: PuzzleFile, date: string, r: RematchRecord) {
+    setOpenDate(date);
+    setOpenRematch(r.battleSeed);
+    battle.start({teams: p, battleSeed: r.battleSeed, aiSeed: r.aiSeed, inputLog: r.inputLog});
   }
 
   function closeBattle() {
     battle.reset();
     setOpenDate(null);
+    setOpenRematch(null);
   }
 
   function giveUpBrokenGame() {
     if (!openDate) return;
     const latest = loadSave();
     const rec = latest.games[openDate];
-    if (rec) {
-      const lost: GameRecord = {...rec, status: 'lost', abandoned: true, finishedAt: new Date().toISOString()};
+    const finishedAt = new Date().toISOString();
+    if (rec && openRematch) {
+      if (rec.rematch?.battleSeed === openRematch) {
+        commit({...latest, games: {...latest.games, [openDate]: {...rec, rematch: {...rec.rematch, status: 'lost', finishedAt}}}});
+      }
+    } else if (rec) {
+      const lost: GameRecord = {...rec, status: 'lost', abandoned: true, finishedAt};
       commit({...latest, games: {...latest.games, [openDate]: lost}});
     }
     closeBattle();
@@ -150,7 +203,13 @@ export function Home() {
       <main>
         <Nav mode="daily" />
         <section className="card">
-          {battle.error.replayFailed ? (
+          {battle.error.replayFailed && openRematch ? (
+            <>
+              <p><strong>This rematch can&apos;t be restored.</strong></p>
+              <p className="muted small">The game engine may have changed since it was started. Your daily result stays the same.</p>
+              <button className="primary" onClick={giveUpBrokenGame}>End the rematch</button>
+            </>
+          ) : battle.error.replayFailed ? (
             <>
               <p><strong>This saved game can&apos;t be restored.</strong></p>
               <p className="muted small">The game engine may have changed since it was started. It can be recorded as a loss.</p>
@@ -169,6 +228,9 @@ export function Home() {
   }
 
   if (openDate && battle.view) {
+    const p = loadedPuzzle?.date === openDate ? loadedPuzzle : null;
+    // Rematches are for today's puzzle only; yesterday's, finished late, just closes.
+    const onRematch = p && openDate === today && storage !== 'newer' ? () => rematch(p, openDate) : undefined;
     return (
       <main className="battle-main">
         {storage === 'newer' && (
@@ -190,6 +252,8 @@ export function Home() {
           onChoose={battle.choose}
           onForfeit={battle.forfeit}
           onDone={closeBattle}
+          rematch={openRematch ? save.games[openDate]?.rematch?.attempt : undefined}
+          onRematch={onRematch}
         />
       </main>
     );
@@ -210,10 +274,31 @@ export function Home() {
         )}
         <HomeCard home={home} puzzle={loadedPuzzle} puzzleError={puzzle instanceof Error ? puzzle.message : null}
           loading={!!openDate || battle.pending} countdown={countdown} firstTime={!Object.keys(save.games).length}
-          newerSave={storage === 'newer'} onPlay={(p, d) => play(p, d)} onResume={(p, d, r) => resume(p, d, r)} />
+          newerSave={storage === 'newer'} onPlay={(p, d) => play(p, d)} onResume={(p, d, r) => resume(p, d, r)}
+          onRematch={(p, d) => rematch(p, d)} />
       </div>
       <Footer />
     </main>
+  );
+}
+
+/** After a loss: start, resume or report on today's rematch. None of it changes the result above it. */
+function RematchAction({rec, loading, disabled, onClick}: {rec: GameRecord; loading: boolean; disabled: boolean; onClick: () => void}) {
+  const r = rec.rematch;
+  if (rec.status !== 'lost') return null;
+  if (r?.status === 'won') {
+    const turns = r.turns === undefined ? '' : ` in ${r.turns} ${r.turns === 1 ? 'turn' : 'turns'}`;
+    return <p className="muted small">You won the rematch{turns}. Only your first battle counts.</p>;
+  }
+  return (
+    <>
+      <button disabled={disabled} onClick={onClick}>
+        {loading ? 'Loading battle…' : r?.status === 'in_progress' ? `Resume rematch (turn ${r.turns ?? 1})` : r ? 'Rematch again' : 'Rematch'}
+      </button>
+      <p className="muted small">
+        {r?.status === 'lost' ? 'Lost the rematch. ' : 'Same teams, new luck. '}Only your first battle counts.
+      </p>
+    </>
   );
 }
 
@@ -249,7 +334,7 @@ function PuzzleHead({number, date}: {number: number; date: string}) {
   );
 }
 
-function HomeCard({home, puzzle, puzzleError, loading, countdown, firstTime, newerSave, onPlay, onResume}: {
+function HomeCard({home, puzzle, puzzleError, loading, countdown, firstTime, newerSave, onPlay, onResume, onRematch}: {
   home: HomeState;
   firstTime: boolean;
   /** A newer version's save is stored. Nothing here could be saved, so starting a game is blocked. */
@@ -260,6 +345,8 @@ function HomeCard({home, puzzle, puzzleError, loading, countdown, firstTime, new
   countdown: string;
   onPlay: (p: PuzzleFile, date: string) => void;
   onResume: (p: PuzzleFile, date: string, rec: GameRecord) => void;
+  /** Starts a rematch, or resumes the one in progress. */
+  onRematch: (p: PuzzleFile, date: string) => void;
 }) {
   if (home.kind === 'before-launch') {
     return <section className="card"><p>Showdol hasn&apos;t launched yet. Check back soon.</p></section>;
@@ -275,6 +362,9 @@ function HomeCard({home, puzzle, puzzleError, loading, countdown, firstTime, new
           turns={r.abandoned ? undefined : r.turns} myFainted={r.myFainted} aiRemaining={r.aiRemaining}
           forfeited={r.forfeited} aiTeam={r.aiTeam} aiSeen={r.aiSeen} par={r.par}>
           <ShareButton text={shareText({...r, won})} />
+          {!newerSave && (
+            <RematchAction rec={r} loading={loading} disabled={!puzzle || loading} onClick={() => puzzle && onRematch(puzzle, home.date)} />
+          )}
         </ResultView>
         {r.abandoned && <p className="muted small countdown">An unfinished game counts as a loss.</p>}
         <p className="countdown">Next puzzle in {countdown}</p>
@@ -357,7 +447,7 @@ function HomeCard({home, puzzle, puzzleError, loading, countdown, firstTime, new
             {loading ? 'Loading battle…' : home.kind === 'resume' ? `Resume (turn ${home.record.turns ?? 1})` : 'Battle'}
           </button>
         )}
-        {home.kind === 'play' && !newerSave && <p className="muted small">One try a day. It counts once you start.</p>}
+        {home.kind === 'play' && !newerSave && <p className="muted small">Only your first battle counts, from the moment you start.</p>}
         {home.kind === 'play' && firstTime && (
           <p className="small">New here? <Link href="/how-to-play">How to play</Link></p>
         )}
