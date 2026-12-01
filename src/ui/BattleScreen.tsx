@@ -344,6 +344,15 @@ function Controls({view, pending, notice, onChoose, onForfeit, forfeitNote}: {
             {prompt.moves.map(move => {
               // With Tera armed, show moves as they'll be after Terastallizing (e.g. Tera Blast's type).
               const m = tera && move.tera ? {...move, ...move.tera} : move;
+              if (m.recharge) {
+                return (
+                  <button key={m.slot} className="move typed" disabled={disabled} onClick={() => onChoose(`move ${m.slot}`)}
+                    style={typeVars(m.type)}>
+                    <span className="move-top"><span className="move-name">{m.name}</span></span>
+                    <span className="move-meta"><span className="move-kind">Can&apos;t act this turn</span></span>
+                  </button>
+                );
+              }
               return (
                 <WithMoveTip key={m.slot} move={m}>
                   <MoveButton move={m} disabled={disabled || m.disabled}
@@ -428,7 +437,7 @@ function MoveButton({move, disabled, onClick}: {move: MoveOption; disabled: bool
     <button className="move typed" disabled={disabled} onClick={onClick} style={typeVars(move.type)}>
       <span className="move-top">
         <span className="move-name">{move.name}</span>
-        <span className="move-pp">{move.pp}/{move.maxpp}</span>
+        {move.maxpp > 0 && <span className="move-pp">{move.pp}/{move.maxpp}</span>}
       </span>
       <span className="move-meta">
         <span className="move-kind">{move.type} · {meta}</span>

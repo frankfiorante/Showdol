@@ -293,12 +293,21 @@ export class BattleSession {
     const effectivenessOf = (typing: {type: string; category: string}) =>
       typing.category === 'Status' || !foe ? undefined : effectiveness(typing.type, foe.types, !!foe.terastallized);
     const moves: MoveOption[] = active.moves.map((m, i) => {
+      // Not in the Dex, so it has no type or category.
+      if (m.id === 'recharge') {
+        return {
+          slot: i + 1, id: m.id, name: m.move, type: '???', category: 'Status', basePower: 0, accuracy: true,
+          pp: 0, maxpp: 0, disabled: false, priority: 0, desc: '', flags: [], recharge: true,
+        };
+      }
       const move = Dex.moves.get(m.id);
       const typing = moveTyping(this.sim, user, m.id);
       const teraTyping = active.canTerastallize ? moveTyping(this.sim, user, m.id, {asTera: true}) : undefined;
       const tera = teraTyping && (teraTyping.type !== typing.type || teraTyping.category !== typing.category)
         ? {...teraTyping, effectiveness: effectivenessOf(teraTyping)}
         : undefined;
+      // A locked move (Outrage, a Solar Beam charge...) comes without PP; Struggle has none.
+      const slotData = user.getMoveData(m.id);
       return {
         slot: i + 1,
         id: m.id,
@@ -306,8 +315,8 @@ export class BattleSession {
         ...typing,
         basePower: move.basePower,
         accuracy: move.accuracy,
-        pp: m.pp ?? 0,
-        maxpp: m.maxpp ?? 0,
+        pp: m.pp ?? slotData?.pp ?? 0,
+        maxpp: m.maxpp ?? slotData?.maxpp ?? 0,
         disabled: !!m.disabled,
         priority: move.priority,
         desc: move.shortDesc || move.desc,

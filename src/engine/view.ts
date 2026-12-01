@@ -75,6 +75,8 @@ export interface MoveOption {
   effectiveness?: number;
   /** How the move changes if the user Terastallizes this turn (e.g. Tera Blast), when it does. */
   tera?: {type: string; category: MoveOption['category']; effectiveness?: number};
+  /** The sim's stand-in "move" on the turn after Hyper Beam, Giga Impact etc. It isn't a real move. */
+  recharge?: boolean;
 }
 
 export interface SwitchOption {

@@ -29,7 +29,7 @@ export function MoveTip({move}: {move: MoveOption}) {
       <div className="tip-line">
         <span className="tip-label">Accuracy:</span> {move.accuracy === true ? 'can’t miss' : `${move.accuracy}%`}
       </div>
-      <div className="tip-line"><span className="tip-label">PP:</span> {move.pp}/{move.maxpp}</div>
+      {move.maxpp > 0 && <div className="tip-line"><span className="tip-label">PP:</span> {move.pp}/{move.maxpp}</div>}
       {priority && <p className="tip-section">{priority}</p>}
       {move.desc && <p className="tip-section">{move.desc}</p>}
       {move.flags.length > 0 && (
