@@ -140,6 +140,8 @@ button.danger { background: var(--foe); border-color: var(--foe); color: #fff; }
 .sprite.enter-foe { animation: enter-foe .35s ease-out; }
 .sprite.enter-me { animation: enter-me .35s ease-out; }
 .sprite.hit { animation: hit .45s linear; }
+@keyframes sub-in { from { opacity: 0; scale: .6; } }
+.sprite.substitute:not(.enter-foe):not(.enter-me) { animation: sub-in .25s ease-out; }
 
 /* ---------- Home ---------- */
 .home { display: flex; flex-direction: column; gap: 7px; margin-top: 7px; }
@@ -500,7 +502,7 @@ textarea.code { margin: 8px 0; }
   .roster-slot .sprite { width: 34px !important; height: 34px !important; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sprite.enter-foe, .sprite.enter-me, .sprite.hit, .reveal, .tera-sheen, .tera-gem { animation: none; }
+  .sprite.enter-foe, .sprite.enter-me, .sprite.hit, .sprite.substitute, .reveal, .tera-sheen, .tera-gem { animation: none; }
   .hpbar > div, .disclosure summary::after { transition: none; }
 }
 

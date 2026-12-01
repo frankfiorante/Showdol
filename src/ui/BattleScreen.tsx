@@ -210,6 +210,8 @@ function Ground() {
   );
 }
 
+const hasSub = (p: PokemonView) => p.volatiles.some(v => v.id === 'substitute');
+
 /** The battlefield: foe top right, the player's Pokémon (from behind) bottom left. */
 function Stage({view}: {view: BattleView}) {
   const foe = view.foe.active;
@@ -225,7 +227,7 @@ function Stage({view}: {view: BattleView}) {
           {foe && (
             <WithPokemonTip p={foe} foe tapToggle tabIndex={0} role="button" aria-label={`Details: opposing ${foe.species}`}>
               <Sprite key={`foe-${foe.name}`} species={foe.species} size={96} type={foe.types[0]}
-                hp={foe.hp} enter="foe" tera={foe.terastallized} />
+                hp={foe.hp} enter="foe" tera={foe.terastallized} substitute={hasSub(foe)} />
             </WithPokemonTip>
           )}
         </div>
@@ -236,7 +238,7 @@ function Stage({view}: {view: BattleView}) {
           {me && (
             <WithPokemonTip p={me} tapToggle tabIndex={0} role="button" aria-label={`Details: your ${me.species}`}>
               <Sprite key={`me-${me.name}`} species={me.species} size={112} back type={me.types[0]}
-                hp={me.hp} enter="me" tera={me.terastallized} />
+                hp={me.hp} enter="me" tera={me.terastallized} substitute={hasSub(me)} />
             </WithPokemonTip>
           )}
         </div>

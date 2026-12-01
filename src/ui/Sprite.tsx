@@ -19,6 +19,8 @@ interface Props {
   enter?: 'foe' | 'me';
   /** Tera type once Terastallized: a crystal sheen, a glow and a Tera gem over its head. */
   tera?: string;
+  /** Show the Substitute doll in its place while its Substitute is up. */
+  substitute?: boolean;
   className?: string;
 }
 
@@ -26,7 +28,7 @@ interface Props {
  * A Pokémon sprite, or a monogram card when there's no sprite for it.
  * A form change (Cramorant-Gulping, Mimikyu-Busted) swaps the image in place.
  */
-export function Sprite({species, size = 96, back, type, hp, fainted, enter, tera, className = ''}: Props) {
+export function Sprite({species, size = 96, back, type, hp, fainted, enter, tera, substitute, className = ''}: Props) {
   const index = useSpriteIndex();
   // Per URL, so a form change with a working sprite recovers from an earlier broken one.
   const [brokenUrl, setBrokenUrl] = useState<string | null>(null);
@@ -52,6 +54,13 @@ export function Sprite({species, size = 96, back, type, hp, fainted, enter, tera
   const onAnimationEnd = (e: React.AnimationEvent) => {
     if (e.animationName.startsWith('enter-')) setEntering(false);
   };
+  if (substitute) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src="/sprites/substitute.png" alt={`${species}'s substitute`} width={96} height={96}
+        className={`${classes} substitute`} style={style} draggable={false} onAnimationEnd={onAnimationEnd} />
+    );
+  }
   if (!index) return <span className={classes} style={style} aria-hidden />;
 
   const url = spriteUrl(index, species);
