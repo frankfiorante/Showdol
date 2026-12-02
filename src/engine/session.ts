@@ -290,8 +290,10 @@ export class BattleSession {
     const active = req.active[0];
     const foe = this.foeSide().active;
     const user = simSide.active[0];
-    const effectivenessOf = (typing: {type: string; category: string}) =>
-      typing.category === 'Status' || !foe ? undefined : effectiveness(typing.type, foe.types, !!foe.terastallized);
+    const effectivenessOf = (moveId: string, typing: {type: string; category: string}) =>
+      typing.category === 'Status' || !foe
+        ? undefined
+        : effectiveness(this.sim, moveId, typing.type, foe.types, !!foe.terastallized);
     const moves: MoveOption[] = active.moves.map((m, i) => {
       // Not in the Dex, so it has no type or category.
       if (m.id === 'recharge') {
@@ -304,7 +306,7 @@ export class BattleSession {
       const typing = moveTyping(this.sim, user, m.id);
       const teraTyping = active.canTerastallize ? moveTyping(this.sim, user, m.id, {asTera: true}) : undefined;
       const tera = teraTyping && (teraTyping.type !== typing.type || teraTyping.category !== typing.category)
-        ? {...teraTyping, effectiveness: effectivenessOf(teraTyping)}
+        ? {...teraTyping, effectiveness: effectivenessOf(m.id, teraTyping)}
         : undefined;
       // A locked move (Outrage, a Solar Beam charge...) comes without PP; Struggle has none.
       const slotData = user.getMoveData(m.id);
@@ -321,7 +323,7 @@ export class BattleSession {
         priority: move.priority,
         desc: move.shortDesc || move.desc,
         flags: moveFlags(move),
-        effectiveness: effectivenessOf(typing),
+        effectiveness: effectivenessOf(m.id, typing),
         tera,
       };
     });
@@ -455,12 +457,26 @@ function moveFlags(move: ReturnType<typeof Dex.moves.get>): string[] {
   return notes;
 }
 
-/** Type-chart multiplier only: what the player could work out from the types shown. */
-function effectiveness(moveType: string, types: string[], terastallized: boolean) {
+/**
+ * Type-chart multiplier only: what the player could work out from the types shown, plus the
+ * move's own type rules (Freeze-Dry on Water, Flying Press, Thousand Arrows on Flying).
+ */
+function effectiveness(sim: Battle, moveId: string, moveType: string, types: string[], terastallized: boolean) {
   // Stellar hits Terastallized Pokémon super effectively and everything else neutrally.
   if (moveType === 'Stellar') return terastallized ? 2 : 1;
-  if (!Dex.getImmunity(moveType, types)) return 0;
-  return 2 ** Dex.getEffectiveness(moveType, types);
+  const move = sim.dex.moves.get(moveId);
+  // Only the per-type form: `true` (Future Sight, Bide) is about the move landing at all.
+  const ignoresImmunity = typeof move.ignoreImmunity === 'object' && move.ignoreImmunity[moveType];
+  if (!ignoresImmunity && !Dex.getImmunity(moveType, types)) return 0;
+  let typeMod = 0;
+  for (const type of types) {
+    const mod = Dex.getEffectiveness(moveType, type);
+    // Its handlers only read the defending type and the dex; with no target, Thousand Arrows'
+    // grounding check bows out and the chart's 0 against Flying stands.
+    const own = move.onEffectiveness?.call(sim, mod, null as never, type, move as never);
+    typeMod += typeof own === 'number' ? own : mod;
+  }
+  return 2 ** typeMod;
 }
 
 function nonZero(boosts: Record<string, number>) {
