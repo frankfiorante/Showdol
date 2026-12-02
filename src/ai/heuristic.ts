@@ -265,6 +265,24 @@ class Evaluator {
       return mine ? 45 * doomed : 0;
     }
 
+    // Heal-flagged moves that don't heal the user in singles.
+    if (move.id === 'revivalblessing') {
+      // Fails unless a teammate has fainted; brings one back at half HP.
+      return this.me.pokemon.some(p => p.fainted) ? 0.5 * this.w.recovery * doomed : -50;
+    }
+    if (move.id === 'healingwish' || move.id === 'lunardance') {
+      // The user faints so the next Pokémon in comes in fully healed.
+      const bench = this.me.pokemon.filter(p => !p.isActive && !p.fainted);
+      if (!bench.length) return -50;
+      const gain = Math.max(...bench.map(p => 1 - this.hpFrac(p) + (p.status ? 0.3 : 0)));
+      const lifeLeft = threat.pKO > 0.5 ? 0.2 : hp; // little to lose if it's going down anyway
+      const score = (gain - lifeLeft) * this.w.recovery - 20;
+      return score > 0 ? score * doomed : score;
+    }
+    if (move.id === 'healpulse' || move.id === 'floralhealing') return -50; // would heal the foe
+    if (move.id === 'swallow' && !self.volatiles.stockpile) return -50;
+    if (move.id === 'wish') return this.me.slotConditions[self.position].wish ? -30 : hp < 0.6 ? 35 : 10;
+
     // Healing.
     if (move.heal || move.flags.heal || ['rest', 'strengthsap', 'synthesis', 'morningsun', 'moonlight', 'shoreup'].includes(move.id)) {
       if (hp > 0.75) return -10;
@@ -291,7 +309,7 @@ class Evaluator {
     if (['whirlwind', 'roar', 'dragontail', 'circlethrow'].includes(move.id)) {
       return Object.values(target.boosts).some(v => v > 0) ? 50 : 10;
     }
-    if (['wish', 'healbell', 'aromatherapy'].includes(move.id)) return hp < 0.6 ? 35 : 10;
+    if (move.id === 'healbell' || move.id === 'aromatherapy') return hp < 0.6 ? 35 : 10;
     if (['taunt', 'encore', 'trick', 'switcheroo', 'destinybond', 'painsplit', 'leechseed'].includes(move.id)) return 20 * doomed;
     if (PIVOTS.has(move.id)) return 20;
     return 10 * doomed;
