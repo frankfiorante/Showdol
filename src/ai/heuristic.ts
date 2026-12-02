@@ -108,11 +108,12 @@ class Evaluator {
   /** Best expected damage the attacker's moves do to the defender. */
   private best(attacker: Pokemon, defender: Pokemon, opts: {attackerTera?: boolean; defenderTera?: boolean} = {}) {
     let best: DamageEstimate & {priority: number} = {exp: 0, pKO: 0, priority: 0};
-    for (const slot of attacker.moveSlots) {
-      if (slot.pp <= 0) continue;
-      const e = estimate(this.battle, attacker, defender, slot.id, opts);
+    // An active Pokémon's flags are current (Disable, Choice lock, Taunt...); a benched one's are stale.
+    const usable = attacker.moveSlots.filter(s => s.pp > 0 && !(attacker.isActive && s.disabled)).map(s => s.id);
+    for (const id of usable.length ? usable : ['struggle']) {
+      const e = estimate(this.battle, attacker, defender, id, opts);
       const score = e.exp + e.pKO;
-      if (score > best.exp + best.pKO) best = {...e, priority: this.battle.dex.moves.get(slot.id).priority};
+      if (score > best.exp + best.pKO) best = {...e, priority: this.battle.dex.moves.get(id).priority};
     }
     return best;
   }
@@ -182,7 +183,8 @@ class Evaluator {
       // Switching gives the foe a free hit, so only consider it under pressure:
       // likely to be KO'd, losing the damage race badly, or unable to hurt the foe.
       const ours = this.best(this.self, this.target);
-      const pressured = threat.pKO > 0.4 || threat.exp > 0.55 + ours.exp / 2 || ours.exp < 0.15;
+      const struggling = active.moves.length === 1 && active.moves[0].id === 'struggle';
+      const pressured = struggling || threat.pKO > 0.4 || threat.exp > 0.55 + ours.exp / 2 || ours.exp < 0.15;
       const current = this.matchup(this.self, false);
       const cost = this.w.switchCost + (pressured ? 0 : this.w.comfortableSwitchCost) +
         (this.self.activeTurns === 0 ? this.w.switchChurn : 0);
@@ -210,6 +212,7 @@ class Evaluator {
       if (goesFirst && e.pKO > 0.5) score += this.w.koFirst;
       if (likelyKOd) score *= 1 - this.w.outspedPenalty * threat.pKO;
       if (move.recoil) score -= (e.exp * target.hp * (move.recoil[0] / move.recoil[1]) / self.maxhp) * 60;
+      if (move.struggleRecoil) score -= 0.25 * 60;
       if (move.mindBlownRecoil || move.id === 'steelbeam') score -= 30;
       if (SELF_DESTRUCT.has(move.id)) score = e.pKO > 0.5 && this.hpFrac(self) < 0.4 ? score : score - 80;
       if (PIVOTS.has(move.id)) score += 5;
