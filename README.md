@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://showdol.com"><img src="app/opengraph-image.png" alt="Showdol: a cartoon kid in a backwards cap faces off against a grumpy robot. You vs. the AI. One Pokémon battle a day." width="600"></a>
+  <a href="https://showdol.com"><img src="app/opengraph-image.png" alt="Showdol: a bold S, blue on top and red below, split by a yellow lightning bolt. You vs. the AI. One Pokémon battle a day." width="600"></a>
 </p>
 
 <p align="center"><b>A daily Pokémon battle. You vs. the AI.</b><br><a href="https://showdol.com">Play today's battle at showdol.com</a> · <a href="https://discord.com/oauth2/authorize?client_id=1576779251632308234">Add to Discord</a></p>

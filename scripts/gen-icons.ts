@@ -20,12 +20,8 @@ function swap(svg: string, from: string, to: string): string {
 }
 
 // iOS and Android mask home-screen icons themselves, so those fill the square:
-// no rounded clip and no outline.
-const tile = '<rect x="10" y="10" width="492" height="492" rx="110"';
-const fullBleed = swap(
-  swap(mark, `${tile}/>`, '<rect width="512" height="512"/>'),
-  `${tile} fill="none" stroke="#18181b" stroke-width="20"/>`, '',
-);
+// no rounded corners.
+const fullBleed = swap(mark, '<rect width="512" height="512" rx="112"', '<rect width="512" height="512"');
 // The link preview embeds the mark's contents (everything inside its <svg>).
 const markInner = mark.slice(mark.indexOf('>') + 1, mark.lastIndexOf('</svg>'));
 const og = swap(readFileSync(brand('og.svg'), 'utf8'), '<!-- MARK -->', markInner);
