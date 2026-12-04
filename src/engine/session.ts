@@ -1,12 +1,16 @@
-import {Battle, Dex, PRNG, Teams, extractChannelMessages, toID, type PRNGSeed} from '@pkmn/sim';
+import {Battle, Dex, PRNG, Teams, extractChannelMessages, toID, type PRNGSeed, type Pokemon as SimPokemon} from '@pkmn/sim';
 import {Battle as ClientBattle, type Pokemon as ClientPokemon} from '@pkmn/client';
 import {gens} from './gens';
-import {boostMultiplier, hintFor, speedRange} from './hints';
+import {hintFor, speedRange} from './hints';
 import {Protocol} from '@pkmn/protocol';
 import {LogFormatter} from '@pkmn/view';
 import {FORMAT} from './puzzle';
 import type {BotRequest} from './random-bot';
 import {moveTyping} from './move-type';
+import {
+  applyModifiers, fieldAbilityModifiers, modifiedStats, movePower, statModifiers,
+  type FieldContext, type PokemonContext, type StatId, type TargetContext,
+} from './modifiers';
 import {decisionSeed, type Opponent} from './opponent';
 import {heuristicOpponent} from '@/ai/heuristic';
 import type {BattleResult, BattleView, ConditionView, MoveOption, PokemonView, Prompt, SideView, SpeedEstimate, SwitchOption} from './view';
@@ -203,6 +207,7 @@ export class BattleSession {
         teraType: p.teraType,
         terastallized: p.terastallized || undefined,
         stats: {...p.storedStats},
+        modifiedStats: p.fainted ? undefined : modifiedStats(p.storedStats, this.ownContext(p), this.fieldContext()),
         disguise: p.isActive && p.illusion ? p.illusion.species.name : undefined,
       };
       return view;
@@ -232,11 +237,28 @@ export class BattleSession {
       const simMon = this.sim.sides[1].pokemon.find(mon => `p2: ${mon.name}` === p.originalIdent);
       const ignoreAbility = !ability && possibleAbilities?.length !== 1;
       const moveType = (id: string) => simMon ? moveTyping(this.sim, simMon, id, {ignoreAbility}).type : Dex.moves.get(id).type;
+      const types = p.terastallized ? [p.terastallized] : [...(this.client.gen.species.get(species)?.types ?? [])];
+      const knownAbility = ignoreAbility ? undefined : ability ?? possibleAbilities?.[0];
+      const ctx: PokemonContext = {
+        species,
+        baseSpecies: Dex.species.get(species).baseSpecies,
+        types,
+        ability: p.volatiles.gastroacid ? '' : toID(knownAbility),
+        item: p.volatiles.embargo || this.sim.field.pseudoWeather.magicroom ? '' : toID(item),
+        status: p.status,
+        hp: p.hp,
+        maxhp: p.maxhp,
+        boosts: p.boosts as Record<string, number>,
+        volatiles: new Set(Object.keys(p.volatiles)),
+        boostedStat: (p.volatiles.protosynthesis ?? p.volatiles.quarkdrive)?.stat as StatId | undefined,
+        tailwind: !!side.sideConditions.tailwind,
+      };
+      const unknownAbilities = ignoreAbility && !p.volatiles.gastroacid ? possibleAbilities : undefined;
       return {
         name: p.name,
         species,
         level: p.level,
-        types: p.terastallized ? [p.terastallized] : [...(this.client.gen.species.get(species)?.types ?? [])],
+        types,
         hp: p.hp,
         maxhp: p.maxhp,
         status: p.status,
@@ -252,7 +274,7 @@ export class BattleSession {
         terastallized: p.terastallized,
         possibleAbilities,
         transformed,
-        speed: foeSpeed(p, species, item, isActive && !!side.sideConditions.tailwind, target?.storedStats.spe),
+        speed: foeSpeed(ctx, this.fieldContext(), p.level, target?.storedStats.spe, unknownAbilities),
       };
     };
     const active = side.active[0];
@@ -272,6 +294,75 @@ export class BattleSession {
     const target = p.volatiles.transform?.pokemon;
     if (!target) return undefined;
     return this.sim.sides[0].pokemon.find(mon => `p1: ${mon.name}` === target.originalIdent);
+  }
+
+  /** The field as the player sees it: weather (unless Cloud Nine or Air Lock cancel it), terrain, Gravity. */
+  private fieldContext(): FieldContext {
+    const f = this.sim.field;
+    return {weather: f.effectiveWeather(), terrain: f.terrain, gravity: !!f.pseudoWeather.gravity};
+  }
+
+  /**
+   * One of the player's Pokémon, for stat and power modifiers. The sim ignores a benched
+   * Pokémon's ability and item; here they count, to show its stats as it would switch in.
+   */
+  private ownContext(p: SimPokemon): PokemonContext {
+    const active = p.isActive;
+    const boosted = (p.volatiles.protosynthesis ?? p.volatiles.quarkdrive) as {bestStat?: StatId} | undefined;
+    return {
+      species: p.species.name,
+      baseSpecies: p.species.baseSpecies,
+      types: p.getTypes(),
+      ability: active && p.ignoringAbility() ? '' : p.ability,
+      item: active && p.ignoringItem() ? '' : p.item,
+      status: p.status || undefined,
+      hp: p.hp,
+      maxhp: p.maxhp,
+      boosts: active ? p.boosts : {},
+      volatiles: new Set(active ? Object.keys(p.volatiles) : []),
+      boostedStat: active ? boosted?.bestStat : undefined,
+      nfe: p.species.nfe,
+      tailwind: !!p.side.sideConditions.tailwind,
+      foeAbility: active ? this.foeActiveAbility() : undefined,
+      fallen: active ? (p.abilityState.fallen as number | undefined) : undefined,
+      timesAttacked: active ? p.timesAttacked : undefined,
+      lastMoveFailed: active && p.moveLastTurnResult === false,
+      sideFainted: p.side.totalFainted,
+      weighthg: p.getWeight(),
+    };
+  }
+
+  /** The foe's active Pokémon's ability, if the player knows it (revealed, or the only one it can have). */
+  private foeActiveAbility(): string | undefined {
+    const p = this.client.p2.active[0];
+    if (!p || p.fainted || p.volatiles.gastroacid) return undefined;
+    const known = abilityName(p.ability);
+    if (known) return toID(known);
+    const possible = p.volatiles.transform ? undefined : hintFor(p.speciesForme)?.abilities;
+    return possible?.length === 1 ? toID(possible[0]) : undefined;
+  }
+
+  /** The foe's active Pokémon as a move target, from what the player knows. */
+  private targetContext(foe: PokemonView | null): TargetContext | undefined {
+    const p = this.client.p2.active[0];
+    if (!foe || !p) return undefined;
+    const known = (a?: string) => foe.ability === a || (!foe.ability && foe.possibleAbilities?.length === 1 && foe.possibleAbilities[0] === a);
+    const airborne = foe.types.includes('Flying') || known('Levitate') || foe.item === 'Air Balloon' || !!p.volatiles.magnetrise;
+    const pinned = !!this.sim.field.pseudoWeather.gravity || foe.item === 'Iron Ball' || !!p.volatiles.smackdown || !!p.volatiles.ingrain;
+    const ability = this.foeActiveAbility();
+    let weighthg = Dex.species.get(foe.species).weighthg;
+    if (ability === 'heavymetal') weighthg *= 2;
+    if (ability === 'lightmetal') weighthg = Math.floor(weighthg / 2);
+    if (foe.item === 'Float Stone') weighthg = Math.floor(weighthg / 2);
+    return {
+      status: foe.status,
+      hp: foe.hp,
+      maxhp: foe.maxhp,
+      item: foe.item ? toID(foe.item) : foe.lostItem ? '' : undefined,
+      grounded: pinned || !airborne,
+      weighthg: Math.max(1, weighthg),
+      ability,
+    };
   }
 
   private prompt(): Prompt | null {
@@ -294,6 +385,9 @@ export class BattleSession {
     const active = req.active[0];
     const foe = this.foeSide().active;
     const user = simSide.active[0];
+    const field = this.fieldContext();
+    const userCtx = {...this.ownContext(user), grounded: !!user.isGrounded()};
+    const target = this.targetContext(foe);
     const effectivenessOf = (moveId: string, typing: {type: string; category: string}) =>
       typing.category === 'Status' || !foe
         ? undefined
@@ -320,6 +414,7 @@ export class BattleSession {
         name: m.move,
         ...typing,
         basePower: move.basePower,
+        power: movePower(move, typing, userCtx, target, field, effectivenessOf(m.id, typing)),
         accuracy: move.accuracy,
         pp: m.pp ?? slotData?.pp ?? 0,
         maxpp: m.maxpp ?? slotData?.maxpp ?? 0,
@@ -410,35 +505,24 @@ function abilityName(id: string) {
 
 /**
  * The foe's Speed from public information only: base stat, level and the
- * Random Battle spreads, then whatever modifiers have been revealed.
+ * Random Battle spreads, then whatever modifiers have been revealed. While its
+ * ability is unknown, also how fast it would be with one the field turns on.
  */
-function foeSpeed(p: ClientPokemon, species: string, item: string | undefined, tailwind: boolean, copied?: number): SpeedEstimate {
-  const [min, max] = copied === undefined ? speedRange(species, p.level) : [copied, copied];
-  const modifiers: string[] = copied === undefined ? [] : ['Transformed'];
-  let mult = 1;
-  const stage = p.boosts.spe ?? 0;
-  if (stage) {
-    mult *= boostMultiplier(stage);
-    modifiers.push(`${stage > 0 ? '+' : ''}${stage}`);
-  }
-  if (p.status === 'par') {
-    mult *= 0.5;
-    modifiers.push('Paralysis');
-  }
-  if (item === 'Choice Scarf') {
-    mult *= 1.5;
-    modifiers.push('Choice Scarf');
-  } else if (item === 'Iron Ball') {
-    mult *= 0.5;
-    modifiers.push('Iron Ball');
-  }
-  if (tailwind) {
-    mult *= 2;
-    modifiers.push('Tailwind');
-  }
-  return mult !== 1
-    ? {min, max, modifiedMin: Math.floor(min * mult), modifiedMax: Math.floor(max * mult), modifiers}
+function foeSpeed(ctx: PokemonContext, field: FieldContext, level: number, copied?: number, possibleAbilities?: string[]): SpeedEstimate {
+  const [min, max] = copied === undefined ? speedRange(ctx.species, level) : [copied, copied];
+  const mods = statModifiers(ctx, field).filter(m => m.stat === 'spe');
+  const modifiers = [...(copied === undefined ? [] : ['Transformed']), ...mods.map(m => m.label)];
+  const estimate: SpeedEstimate = mods.length
+    ? {min, max, modifiedMin: applyModifiers(min, mods), modifiedMax: applyModifiers(max, mods), modifiers}
     : {min, max, modifiers};
+  const maybe = (possibleAbilities ?? [])
+    .flatMap(a => fieldAbilityModifiers(toID(a), ctx, field))
+    .filter(m => m.stat === 'spe' && m.mult > 1);
+  if (maybe.length) {
+    const best = maybe.reduce((a, b) => (b.mult > a.mult ? b : a));
+    estimate.ifAbility = {max: applyModifiers(max, [...mods, best]), abilities: maybe.map(m => m.label)};
+  }
+  return estimate;
 }
 
 /** The flag notes Showdown's move tooltip lists. */

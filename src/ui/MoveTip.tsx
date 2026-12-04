@@ -24,7 +24,12 @@ export function MoveTip({move}: {move: MoveOption}) {
         <span className={`category ${move.category.toLowerCase()}`}>{move.category}</span>
       </div>
       {move.category !== 'Status' && (
-        <div className="tip-line"><span className="tip-label">Base power:</span> {move.basePower || '—'}</div>
+        <div className="tip-line">
+          <span className="tip-label">Base power:</span> {move.basePower || '—'}
+          {move.power && (
+            <> → <strong>{move.power.value || 'fails'}</strong> <span className="muted small">({move.power.modifiers.join(', ')})</span></>
+          )}
+        </div>
       )}
       <div className="tip-line">
         <span className="tip-label">Accuracy:</span> {move.accuracy === true ? 'can’t miss' : `${move.accuracy}%`}

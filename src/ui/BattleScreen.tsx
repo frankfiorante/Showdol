@@ -439,7 +439,8 @@ const EFFECTIVENESS: Record<number, [string, string]> = {
 };
 
 function MoveButton({move, disabled, onClick}: {move: MoveOption; disabled: boolean; onClick: () => void}) {
-  const meta = move.category === 'Status' ? 'Status' : `${move.category === 'Physical' ? 'Phys' : 'Spec'} ${move.basePower || '—'}`;
+  const power = move.power ? move.power.value || 'fails' : move.basePower || '—';
+  const meta = move.category === 'Status' ? 'Status' : `${move.category === 'Physical' ? 'Phys' : 'Spec'} ${power}`;
   const eff = move.effectiveness === undefined ? undefined : EFFECTIVENESS[move.effectiveness];
   return (
     <button className="move typed" disabled={disabled} onClick={onClick} style={typeVars(move.type)}>

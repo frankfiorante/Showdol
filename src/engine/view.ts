@@ -29,6 +29,8 @@ export interface PokemonView {
   teraType?: string;
   terastallized?: string;
   stats?: Record<string, number>;
+  /** Player only: stats that boosts, weather, items, abilities etc. change now, with what changed them. */
+  modifiedStats?: Partial<Record<string, {value: number; modifiers: string[]}>>;
   /** The player's moves with remaining PP; the foe's revealed moves with PP left from what the player has seen. */
   moveDetails?: {name: string; type: string; pp?: number; maxpp?: number}[];
   /** Foe only, while its ability is unrevealed: what its Random Battle sets can have. */
@@ -48,8 +50,13 @@ export interface SpeedEstimate {
   /** After the modifiers listed in `modifiers`, if any are known. */
   modifiedMin?: number;
   modifiedMax?: number;
-  /** Known modifiers, e.g. "Transformed", "+1", "Paralysis", "Choice Scarf", "Tailwind". */
+  /** Known modifiers, e.g. "Transformed", "+1", "Paralysis", "Choice Scarf", "Tailwind", "Swift Swim". */
   modifiers: string[];
+  /**
+   * While its ability is unknown: the top Speed if it has one of these abilities, which the
+   * field would turn on now (Swift Swim in rain, Chlorophyll in sun...).
+   */
+  ifAbility?: {max: number; abilities: string[]};
 }
 
 export interface MoveOption {
@@ -60,6 +67,11 @@ export interface MoveOption {
   type: string;
   category: 'Physical' | 'Special' | 'Status';
   basePower: number;
+  /**
+   * The power right now when something changes it (weather, terrain, the user's ability and item,
+   * HP- or status-based moves), with what did. 0 when it would fail (Fire in heavy rain).
+   */
+  power?: {value: number; modifiers: string[]};
   accuracy: number | true;
   pp: number;
   maxpp: number;

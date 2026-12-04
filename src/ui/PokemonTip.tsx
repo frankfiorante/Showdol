@@ -3,7 +3,6 @@
 import type {ReactNode} from 'react';
 import type {PlayerSetInfo} from '@/engine/puzzle';
 import type {PokemonView} from '@/engine/view';
-import {boostMultiplier} from '@/engine/boosts';
 import {STATUS_LABELS, hpPercent, typeVars} from './format';
 import {Tooltip, useTooltip} from './Tooltip';
 
@@ -50,21 +49,29 @@ function OwnDetails({p}: {p: PokemonView}) {
     <>
       <Line label="Ability:">{p.ability ?? '—'}</Line>
       <Line label="Item:">{p.item ?? p.lostItem ?? 'None'}</Line>
-      {p.stats && (
-        <div className="tip-stats">
-          {STAT_LABELS.map(([key, label]) => {
-            const base = p.stats![key];
-            const stage = p.boosts[key] ?? 0;
-            const shown = stage ? Math.floor(base * boostMultiplier(stage)) : base;
-            return (
-              <span key={key} className={stage > 0 ? 'up' : stage < 0 ? 'down' : ''}>
-                {label} {shown}
-              </span>
-            );
-          })}
+      {p.stats && <StatList stats={p.stats} modified={p.modifiedStats} />}
+      <MoveList p={p} />
+    </>
+  );
+}
+
+/** Stats as they are now, then what changed them: "SpD: Sandstorm, Assault Vest". */
+function StatList({stats, modified = {}}: {stats: Record<string, number>; modified?: PokemonView['modifiedStats']}) {
+  const changed = STAT_LABELS.filter(([key]) => modified[key]);
+  return (
+    <>
+      <div className="tip-stats">
+        {STAT_LABELS.map(([key, label]) => {
+          const base = stats[key];
+          const shown = modified[key]?.value ?? base;
+          return <span key={key} className={shown > base ? 'up' : shown < base ? 'down' : ''}>{label} {shown}</span>;
+        })}
+      </div>
+      {changed.length > 0 && (
+        <div className="small muted">
+          {changed.map(([key, label]) => `${label}: ${modified[key]!.modifiers.join(', ')}`).join(' · ')}
         </div>
       )}
-      <MoveList p={p} />
     </>
   );
 }
@@ -87,6 +94,7 @@ function FoeDetails({p}: {p: PokemonView}) {
             <div className="small">→ {range(s.modifiedMin, s.modifiedMax!)} with {s.modifiers.join(', ')}</div>
           )}
           {s.modifiedMin === undefined && s.modifiers.length > 0 && <div className="small muted">{s.modifiers.join(', ')}</div>}
+          {s.ifAbility && <div className="small">→ up to {s.ifAbility.max} if it has {s.ifAbility.abilities.join(' or ')}</div>}
         </Line>
       )}
       {p.moveDetails?.length ? <MoveList p={p} title="Revealed moves" /> : <p className="small muted tip-line">No moves revealed yet</p>}
