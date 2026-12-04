@@ -95,6 +95,13 @@ const notices: Notice[] = [
     spdx: 'MIT',
     license: licenseOf(name),
   })),
+  {
+    title: 'fflate',
+    packages: [withVersion('fflate')],
+    note: 'Loaded only to move stats on browsers without CompressionStream (Safari before 16.4).',
+    spdx: 'MIT',
+    license: licenseOf('fflate'),
+  },
   {title: 'ts-chacha20', packages: [withVersion('ts-chacha20')], spdx: 'MIT', license: licenseOf('ts-chacha20')},
   {title: 'Figtree font', packages: [withVersion('@fontsource-variable/figtree')], spdx: 'OFL-1.1', license: licenseOf('@fontsource-variable/figtree')},
   {

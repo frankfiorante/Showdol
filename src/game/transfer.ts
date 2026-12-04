@@ -11,6 +11,18 @@ async function pipe(bytes: Uint8Array, stream: CompressionStream | Decompression
   return new Uint8Array(await new Response(out).arrayBuffer());
 }
 
+// Safari before 16.4 has no CompressionStream or DecompressionStream. fflate makes the
+// same raw deflate there, so codes move between old and new browsers. Only those load it.
+async function deflate(bytes: Uint8Array): Promise<Uint8Array> {
+  if (typeof CompressionStream !== 'undefined') return pipe(bytes, new CompressionStream('deflate-raw'));
+  return (await import('fflate')).deflateSync(bytes);
+}
+
+async function inflate(bytes: Uint8Array): Promise<Uint8Array> {
+  if (typeof DecompressionStream !== 'undefined') return pipe(bytes, new DecompressionStream('deflate-raw'));
+  return (await import('fflate')).inflateSync(bytes);
+}
+
 function toBase64Url(bytes: Uint8Array) {
   let bin = '';
   for (const b of bytes) bin += String.fromCharCode(b);
@@ -31,7 +43,7 @@ export async function encodeSave(save: SaveData): Promise<string> {
     Object.entries(save.games).map(([date, g]) => [date, {...slim(g), ...(g.rematch && {rematch: slim(g.rematch)})}]),
   );
   const json = new TextEncoder().encode(JSON.stringify({schemaVersion: save.schemaVersion, games}));
-  return PREFIX + toBase64Url(await pipe(json, new CompressionStream('deflate-raw')));
+  return PREFIX + toBase64Url(await deflate(json));
 }
 
 export class TransferError extends Error {}
@@ -42,7 +54,7 @@ export async function decodeSave(code: string): Promise<SaveData> {
   if (!trimmed.startsWith(PREFIX)) throw new TransferError("That doesn't look like a Showdol code.");
   let json: string;
   try {
-    json = new TextDecoder().decode(await pipe(fromBase64Url(trimmed.slice(PREFIX.length)), new DecompressionStream('deflate-raw')));
+    json = new TextDecoder().decode(await inflate(fromBase64Url(trimmed.slice(PREFIX.length))));
   } catch {
     throw new TransferError('That code is incomplete or damaged.');
   }
