@@ -90,6 +90,29 @@ function pick(options: Option[], rng: PRNG, w: AIWeights): string | undefined {
 
 const fainted = (cond: string) => cond.endsWith(' fnt');
 
+/**
+ * The foe's active Pokémon as it looks from across the field. A Zoroark under Illusion is judged
+ * as the Pokémon it's disguised as (species, types, ability, item, stats), with what shows on the
+ * field taken from the Zoroark: HP percentage, status, boosts, volatiles and Tera.
+ */
+function asSeen(p: Pokemon): Pokemon {
+  const shown = p.illusion;
+  if (!shown) return p;
+  const visible: Record<string | symbol, unknown> = {
+    hp: Math.max(1, Math.round((p.hp / p.maxhp) * shown.maxhp)),
+    status: p.status,
+    boosts: p.boosts,
+    volatiles: p.volatiles,
+    isActive: true,
+    activeTurns: p.activeTurns,
+    lastMove: p.lastMove,
+    position: p.position,
+    terastallized: p.terastallized,
+    ...(p.terastallized && {teraType: p.teraType}),
+  };
+  return new Proxy(shown, {get: (t, k, r) => (k in visible ? visible[k] : Reflect.get(t, k, r))});
+}
+
 class Evaluator {
   readonly foe: Side;
   readonly self: Pokemon;
@@ -98,7 +121,8 @@ class Evaluator {
   constructor(readonly battle: Battle, readonly me: Side, readonly w: AIWeights) {
     this.foe = me.foe;
     this.self = me.active[0];
-    this.target = this.foe.active[0]?.hp ? this.foe.active[0] : null;
+    const foeActive = this.foe.active[0];
+    this.target = foeActive?.hp ? asSeen(foeActive) : null;
   }
 
   private hpFrac(p: Pokemon) {
