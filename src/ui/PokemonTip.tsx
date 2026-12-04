@@ -26,6 +26,7 @@ export function PokemonTip({p, foe}: {p: PokemonView; foe?: boolean}) {
         <strong>{p.species}</strong>
         <span className="muted"> L{p.level}</span>
         {foe && p.transformed && <span className="muted"> · {p.name} (transformed)</span>}
+        {!foe && p.disguise && <span className="muted"> · disguised as {p.disguise}</span>}
       </div>
       <div className="tip-row">
         {p.types.map(t => <Badge key={t} type={t} />)}

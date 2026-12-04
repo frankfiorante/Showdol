@@ -33,6 +33,8 @@ export interface PokemonView {
   moveDetails?: {name: string; type: string; pp?: number; maxpp?: number}[];
   /** Foe only, while its ability is unrevealed: what its Random Battle sets can have. */
   possibleAbilities?: string[];
+  /** Player only, while its Illusion holds: the species the foe sees it as. */
+  disguise?: string;
   /** Foe only: it used Transform (or Imposter), so species, stats and moves are copies. */
   transformed?: boolean;
   /** Foe only: Speed from public info (base stat, level, Random Battle spreads). */

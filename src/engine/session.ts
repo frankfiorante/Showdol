@@ -178,7 +178,10 @@ export class BattleSession {
     // Sim Pokémon in original team order (the sim reorders side.pokemon on switches).
     const team = simSide.team.map((set, teamIndex) => {
       const p = simSide.pokemon.find(mon => mon.set === set)!;
-      const known = clientSide.team.find(c => c.originalIdent === `p1: ${p.name}`);
+      // A disguised Zoroark is tracked under its disguise's name, so take the active one as it is.
+      const known = p.isActive && clientSide.active[0]
+        ? clientSide.active[0]
+        : clientSide.team.find(c => c.originalIdent === `p1: ${p.name}`);
       const view: PokemonView = {
         teamIndex,
         name: p.name,
@@ -200,6 +203,7 @@ export class BattleSession {
         teraType: p.teraType,
         terastallized: p.terastallized || undefined,
         stats: {...p.storedStats},
+        disguise: p.isActive && p.illusion ? p.illusion.species.name : undefined,
       };
       return view;
     });

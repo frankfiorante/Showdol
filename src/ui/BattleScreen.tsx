@@ -243,7 +243,7 @@ function Stage({view}: {view: BattleView}) {
           <PlatformEffects side={view.me} />
           {me && (
             <WithPokemonTip p={me} tapToggle tabIndex={0} role="button" aria-label={`Details: your ${me.species}`}>
-              <Sprite key={`me-${me.name}`} species={me.species} size={112} back type={me.types[0]}
+              <Sprite key={`me-${me.name}`} species={me.disguise ?? me.species} size={112} back type={me.types[0]}
                 hp={me.hp} enter="me" tera={me.terastallized} substitute={hasSub(me)} />
             </WithPokemonTip>
           )}
