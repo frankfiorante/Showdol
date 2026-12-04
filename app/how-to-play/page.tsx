@@ -69,6 +69,26 @@ export default function HowToPlay() {
         </p>
       </section>
 
+      <section className="prose" id="home-screen">
+        <h2>Play it like an app</h2>
+        <p>
+          Add Showdol to your phone&apos;s home screen and it opens full screen, like an app, one tap from
+          tomorrow&apos;s puzzle.
+        </p>
+        <ul>
+          <li>
+            <strong>iPhone and iPad:</strong> in Safari, tap Share (under ··· on newer iPhones), then Add to Home
+            Screen.
+          </li>
+          <li><strong>Android:</strong> in Chrome, open the ⋮ menu and tap Add to Home screen or Install app.</li>
+        </ul>
+        <p>
+          On iPhone and iPad, the home screen app starts with its own empty stats. To bring yours along, copy a code
+          under Move stats to another device on the <Link href="/stats">Stats</Link> page in Safari, then paste it in
+          the same place in the app.
+        </p>
+      </section>
+
       <section className="prose">
         <h2>Practice</h2>
         <p>

@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import {shareText} from '@/game/share';
+import {InstallPrompt} from '@/ui/InstallPrompt';
 import {Footer, Nav} from '@/ui/Nav';
 import {ShareButton} from '@/ui/ShareButton';
 import {useCallback, useEffect, useState} from 'react';
@@ -275,7 +276,12 @@ export function Home() {
         <HomeCard home={home} puzzle={loadedPuzzle} puzzleError={puzzle instanceof Error ? puzzle.message : null}
           loading={!!openDate || battle.pending} countdown={countdown} firstTime={!Object.keys(save.games).length}
           newerSave={storage === 'newer'} onPlay={(p, d) => play(p, d)} onResume={(p, d, r) => resume(p, d, r)}
-          onRematch={(p, d) => rematch(p, d)} />
+          onRematch={(p, d) => rematch(p, d)}
+          showInstall={storage === 'ok' && !save.settings.installDismissed}
+          onDismissInstall={() => {
+            const latest = loadSave();
+            commit({...latest, settings: {...latest.settings, installDismissed: true}});
+          }} />
       </div>
       <Footer />
     </main>
@@ -334,7 +340,7 @@ function PuzzleHead({number, date}: {number: number; date: string}) {
   );
 }
 
-function HomeCard({home, puzzle, puzzleError, loading, countdown, firstTime, newerSave, onPlay, onResume, onRematch}: {
+function HomeCard({home, puzzle, puzzleError, loading, countdown, firstTime, newerSave, showInstall, onPlay, onResume, onRematch, onDismissInstall}: {
   home: HomeState;
   firstTime: boolean;
   /** A newer version's save is stored. Nothing here could be saved, so starting a game is blocked. */
@@ -347,6 +353,9 @@ function HomeCard({home, puzzle, puzzleError, loading, countdown, firstTime, new
   onResume: (p: PuzzleFile, date: string, rec: GameRecord) => void;
   /** Starts a rematch, or resumes the one in progress. */
   onRematch: (p: PuzzleFile, date: string) => void;
+  /** Offer "add to home screen" after the day's game (it still hides where that isn't possible). */
+  showInstall: boolean;
+  onDismissInstall: () => void;
 }) {
   if (home.kind === 'before-launch') {
     return <section className="card"><p>Showdol hasn&apos;t launched yet. Check back soon.</p></section>;
@@ -369,6 +378,7 @@ function HomeCard({home, puzzle, puzzleError, loading, countdown, firstTime, new
         {r.abandoned && <p className="muted small countdown">An unfinished game counts as a loss.</p>}
         <p className="countdown">Next puzzle in {countdown}</p>
         <p className="countdown small"><Link href="/stats">See your stats</Link></p>
+        {showInstall && <InstallPrompt onDismiss={onDismissInstall} />}
       </>
     );
   }

@@ -29,9 +29,15 @@ export const viewport: Viewport = {
   ],
 };
 
+const installCapture = `addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__installPrompt=e;dispatchEvent(new Event('showdol:installable'))})`;
+
 export default function RootLayout({children}: {children: React.ReactNode}) {
   return (
     <html lang="en">
+      <head>
+        {/* Chrome's install event can fire before the app loads; keep it for the home screen prompt (src/ui/InstallPrompt.tsx). */}
+        <script dangerouslySetInnerHTML={{__html: installCapture}} />
+      </head>
       <body>
         {children}
         <DiscordActivity />

@@ -389,6 +389,18 @@ button.switch .sprite { width: 36px; height: 36px; }
 textarea.code { margin: 8px 0; }
 
 /* ---------- Stats ---------- */
+/* ---------- Add to home screen (after the day's game) ---------- */
+.install { margin-top: 6px; border: 1.5px solid var(--border); border-radius: 12px; background: var(--surface); padding: 10px 6px 10px 12px; }
+.install-head { display: flex; align-items: center; gap: 10px; }
+.install-head img { flex: none; border-radius: 9px; }
+.install-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.install-head button:not(.quiet) { min-height: 38px; padding: 0 14px; }
+.install-close { display: grid; place-items: center; min-width: 38px; min-height: 38px; }
+.install-steps { margin: 10px 6px 2px 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.install-steps button.link { min-height: 0; font-size: inherit; color: var(--link); }
+.install-note { margin: 8px 6px 0 0; }
+.inline-icon { vertical-align: -2px; }
+
 .page-meta { font-size: 13px; font-weight: 600; color: var(--muted); }
 .stat-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .stat-big { padding: 10px; border-radius: 14px; text-align: center; background: var(--you); color: #fff; }
