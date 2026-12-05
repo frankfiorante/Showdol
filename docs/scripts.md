@@ -1,6 +1,6 @@
 # Scripts
 
-Run with `pnpm <script>`. CI runs `typecheck`, `gen:puzzle --check`, `daily:check`, `session:check`, `discord:check` and `build` on every push and pull request.
+Run with `pnpm <script>`. CI runs `typecheck`, `daily:check`, `session:check`, `worker:check` and `build` on every push and pull request.
 
 ## Develop and build
 
@@ -16,14 +16,16 @@ Run with `pnpm <script>`. CI runs `typecheck`, `gen:puzzle --check`, `daily:chec
 | Command | What it does |
 | --- | --- |
 | `pnpm daily:check` | Unit checks for dates, puzzle numbers, the save format, the daily lock, stats, share text and export/import (runs in a time zone with daylight saving time) |
-| `pnpm session:check` | Plays battles through `BattleSession` with a random player, checking invariants (including that the opponent tooltip's Speed and ability estimates contain the real values) and resuming each one from a random save point. Every fourth battle uses freshly generated practice teams. Takes `--n 300` and `--print` |
-| `pnpm discord:check` | Checks the Worker's Discord endpoint with a throwaway key pair: signed pings and commands are answered, bad signatures get 401, and other paths go to the site |
+| `pnpm session:check` | Plays battles through `BattleSession` with a random player, checking invariants (including that the opponent tooltip's Speed and ability estimates contain the real values) and resuming each one from a random save point. Uses the puzzles in `public/puzzles/`, with every fourth battle on freshly generated practice teams. Without that folder (as in CI) every battle uses practice teams. Takes `--n 300` and `--print` |
+| `pnpm worker:check` | Checks the Worker. Discord endpoint, with a throwaway key pair: signed pings and commands are answered, bad signatures get 401. Puzzles: days that have begun somewhere on Earth are served, later days get 404. Other paths go to the site |
 
 ## Puzzles and the AI
 
 | Command | What it does |
 | --- | --- |
-| `pnpm gen:puzzle` | Generates and curates puzzle files (today by default). Takes `--from YYYY-MM-DD --days N`, plus `--battles`, `--min`, `--max` and `--rerolls` for curation. `--check` verifies every existing file still regenerates to the same teams (or only the given dates). Never changes an existing day's file unless given `--force` |
+| `pnpm gen:puzzle` | Generates and curates puzzle files into `public/puzzles/` (today by default). Takes `--from YYYY-MM-DD --days N`, plus `--battles`, `--min`, `--max` and `--rerolls` for curation. `--check` verifies every existing file still regenerates to the same teams (or only the given dates). Never changes an existing day's file unless given `--force`. Days after 2026-12-10 need `SHOWDOL_PUZZLE_SECRET` (see [Deploying](deploying.md)) |
+| `pnpm puzzles:upload` | Uploads days in `public/puzzles/` that aren't in the `PUZZLES` KV namespace yet. Never overwrites a day already there |
+| `pnpm puzzles:pull` | Downloads days from KV that are missing from `public/puzzles/` |
 | `pnpm ai:check random\|mirror\|duel` | AI harness: AI vs random bot (both sides), AI vs AI on each day's matchup, or variant weights (`--weights '{"setup":60}'`) vs the defaults with paired seeds |
 | `pnpm ai:watch YYYY-MM-DD` | Prints a compact log of one AI-vs-AI battle on that day's matchup |
 | `pnpm spike:bots` | Random bot vs random bot on a puzzle, in Node. Takes `--date`, `--n` and `--replay` |

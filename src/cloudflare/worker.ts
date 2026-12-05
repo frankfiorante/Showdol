@@ -1,7 +1,9 @@
 /**
- * Cloudflare Worker in front of the static site (wrangler.jsonc). It only handles
- * /discord/interactions, Discord's Interactions Endpoint URL: running /showdol in
- * Discord posts here, and the reply tells Discord to open Showdol as an Activity.
+ * Cloudflare Worker in front of the static site (wrangler.jsonc). It handles two paths:
+ * - /discord/interactions, Discord's Interactions Endpoint URL: running /showdol in
+ *   Discord posts here, and the reply tells Discord to open Showdol as an Activity.
+ * - /puzzles/YYYY-MM-DD.json, served from Workers KV only once that date has begun
+ *   somewhere on Earth, so future days can't be peeked at.
  * Every other request goes straight to the files in out/.
  */
 
@@ -9,10 +11,14 @@ export interface Env {
   ASSETS: {fetch(request: Request): Promise<Response>};
   /** The app's Public Key from the Discord Developer Portal (General Information). */
   DISCORD_PUBLIC_KEY: string;
+  PUZZLES: {get(key: string): Promise<string | null>};
 }
 
 // Not exported: Workers treats named value exports as entrypoints.
 const INTERACTIONS_PATH = '/discord/interactions';
+const PUZZLE_PATH = /^\/puzzles\/(\d{4}-\d{2}-\d{2})\.json$/;
+/** UTC+14 (Kiribati) is the first time zone to reach each date. */
+const EARLIEST_OFFSET_MS = 14 * 3_600_000;
 
 // https://discord.com/developers/docs/interactions/receiving-and-responding
 const PING = 1;
@@ -22,10 +28,26 @@ const LAUNCH_ACTIVITY = 12;
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    if (new URL(request.url).pathname === INTERACTIONS_PATH) return interactions(request, env);
+    const {pathname} = new URL(request.url);
+    if (pathname === INTERACTIONS_PATH) return interactions(request, env);
+    if (pathname.startsWith('/puzzles/')) return puzzle(request, env, pathname);
     return env.ASSETS.fetch(request);
   },
 };
+
+function latestDate(now = Date.now()) {
+  return new Date(now + EARLIEST_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+async function puzzle(request: Request, env: Env, pathname: string): Promise<Response> {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', {status: 405});
+  const date = PUZZLE_PATH.exec(pathname)?.[1];
+  const body = date && date <= latestDate() ? await env.PUZZLES.get(date) : null;
+  if (body === null) return new Response('Not found', {status: 404, headers: {'Cache-Control': 'no-store'}});
+  return new Response(request.method === 'HEAD' ? null : body, {
+    headers: {'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=86400'},
+  });
+}
 
 async function interactions(request: Request, env: Env): Promise<Response> {
   if (request.method !== 'POST') return new Response('Method not allowed', {status: 405});

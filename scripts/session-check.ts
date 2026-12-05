@@ -4,12 +4,13 @@
  * every battle ends, the view never shows unrevealed foe info, and resuming
  * from any saved point (seeds + input log, as after a reload) and replaying the
  * player's remaining choices reproduces the battle exactly, AI choices included.
- * Every fourth battle uses freshly generated practice teams instead of a puzzle.
+ * Every fourth battle uses freshly generated practice teams instead of a puzzle,
+ * and every battle does when public/puzzles/ is missing (as in CI).
  *
  *   pnpm session:check                 # 200 battles across this week's puzzles
  *   pnpm session:check --n 20 --print  # also prints one formatted log
  */
-import {readFileSync, readdirSync} from 'node:fs';
+import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {PRNG} from '@pkmn/sim';
 import {BattleSession, ChoiceError} from '@/engine/session';
@@ -18,7 +19,9 @@ import type {BattleView} from '@/engine/view';
 import type {PuzzleFile} from '@/engine/puzzle';
 
 const dir = join(import.meta.dirname, '..', 'public', 'puzzles');
-const puzzles: PuzzleFile[] = readdirSync(dir).map(f => JSON.parse(readFileSync(join(dir, f), 'utf8')));
+const puzzles: PuzzleFile[] = existsSync(dir)
+  ? readdirSync(dir).filter(f => f.endsWith('.json')).map(f => JSON.parse(readFileSync(join(dir, f), 'utf8')))
+  : [];
 const argN = process.argv.indexOf('--n');
 const n = argN >= 0 ? Number(process.argv[argN + 1]) : 200;
 const print = process.argv.includes('--print');
@@ -43,8 +46,8 @@ function fail(msg: string): never {
 let wins = 0, forfeits = 0, rejected = 0, turns = 0, hintChecks = 0, practice = 0;
 const t0 = performance.now();
 for (let i = 0; i < n; i++) {
-  let pz: Pick<PuzzleFile, 'date' | 'player' | 'ai'> = puzzles[i % puzzles.length];
-  if (i % 4 === 3) {
+  let pz: Pick<PuzzleFile, 'date' | 'player' | 'ai'> | undefined = puzzles.length ? puzzles[i % puzzles.length] : undefined;
+  if (i % 4 === 3 || !pz) {
     const seeds = {player: PRNG.generateSeed(), ai: PRNG.generateSeed()};
     pz = {date: `practice ${seeds.player}/${seeds.ai}`, ...(await generateTeams(seeds))};
     practice++;

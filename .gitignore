@@ -45,3 +45,6 @@ next-env.d.ts
 
 # cloudflare
 .wrangler
+
+# puzzles (served from Workers KV)
+/public/puzzles/

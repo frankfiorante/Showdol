@@ -8,7 +8,7 @@ Each day, everyone gets the same Gen 9 Random Battle team and faces the same AI 
 
 You can also play in Discord: [add Showdol to your server](https://discord.com/oauth2/authorize?client_id=1576779251632308234) and type `/showdol` to open it as an Activity.
 
-It runs entirely in the browser: no accounts, no backend, and no connection to Pokémon Showdown's servers.
+It runs entirely in the browser: no accounts and no connection to Pokémon Showdown's servers. The only server code is a small Cloudflare Worker that serves each day's puzzle once that day begins.
 
 <table>
   <tr>

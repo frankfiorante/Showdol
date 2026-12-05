@@ -8,8 +8,9 @@
  * Curation: each matchup is played --battles times AI vs AI (default 100).
  * If the player's side wins outside --min..--max (default 0.2..0.8), the day
  * is rerolled with new seeds, up to --rerolls times (default 8); if none fit,
- * the most balanced attempt is kept. All seeds derive from the date, so the
- * same code and package versions reproduce the same files.
+ * the most balanced attempt is kept. All seeds derive from the date (and, after
+ * LEGACY_LAST_DAY, the secret SHOWDOL_PUZZLE_SECRET from .env.local), so the
+ * same code, package versions and secret reproduce the same files.
  *
  * Par is the median of the curation battles the player's side won (see
  * src/game/par.ts).
@@ -18,7 +19,7 @@
  * is given. Files from before par existed get it backfilled by replaying
  * their own curation battles. Uses all CPU cores; --jobs K to limit.
  */
-import {createHash} from 'node:crypto';
+import {createHash, createHmac} from 'node:crypto';
 import {existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {availableParallelism} from 'node:os';
 import {dirname, join} from 'node:path';
@@ -35,9 +36,24 @@ const outDir = join(root, 'public', 'puzzles');
 const pkgVersion = (name: string) =>
   JSON.parse(readFileSync(join(root, 'node_modules', name, 'package.json'), 'utf8')).version as string;
 
+/**
+ * Days through this date keep their original seeds, which hash only the date: their
+ * files were public in the repo before puzzles moved to Workers KV. Later days mix in
+ * a secret so nobody can regenerate them from this code. Never change it.
+ */
+export const LEGACY_LAST_DAY = '2026-12-10';
+
+try {
+  process.loadEnvFile(join(root, '.env.local'));
+} catch {}
+
 export function seedFor(date: string, role: 'player' | 'ai', reroll: number): PRNGSeed {
-  const hex = createHash('sha256').update(`showdol:v1:${date}:${role}:${reroll}`).digest('hex');
-  return `sodium,${hex}`;
+  if (date <= LEGACY_LAST_DAY) {
+    return `sodium,${createHash('sha256').update(`showdol:v1:${date}:${role}:${reroll}`).digest('hex')}`;
+  }
+  const secret = process.env.SHOWDOL_PUZZLE_SECRET;
+  if (!secret) throw new Error(`SHOWDOL_PUZZLE_SECRET isn't set; days after ${LEGACY_LAST_DAY} need it (see docs/deploying.md)`);
+  return `sodium,${createHmac('sha256', secret).update(`showdol:v2:${date}:${role}:${reroll}`).digest('hex')}`;
 }
 
 export function generatePuzzle(date: string, reroll = 0): PuzzleFile {
@@ -122,6 +138,10 @@ interface ParRow { date: string; was: number | null; now: number; par: PuzzleFil
 if (process.argv.includes('--check')) {
   // Existing files must still regenerate to the same teams (catches package upgrades).
   // With no date arguments, checks every file in public/puzzles/.
+  if (!existsSync(outDir)) {
+    console.error('No public/puzzles/ folder. Run pnpm puzzles:pull first.');
+    process.exit(1);
+  }
   const pickedDates = ['from', 'days', 'dates'].some(name => arg(name) !== undefined);
   const toCheck = pickedDates
     ? dates

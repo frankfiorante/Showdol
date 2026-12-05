@@ -1,10 +1,10 @@
 # How Showdol works
 
-Showdol is a static Next.js site. Everything happens in the browser. The only server code is a small Cloudflare Worker that answers Discord's `/showdol` command (see [Deploying](deploying.md)).
+Showdol is a static Next.js site. Everything happens in the browser. The only server code is a small Cloudflare Worker that answers Discord's `/showdol` command and serves each day's puzzle once that day begins (see [Deploying](deploying.md)).
 
 ## The pieces
 
-- **Daily puzzles** are generated at build time by `scripts/gen-puzzle.ts`, one JSON file per date in `public/puzzles/`. Seeds come from the date, so the same code and package versions always give the same files. Each matchup is played AI vs AI and rerolled if it's lopsided. The files are committed so a day's teams never change once published. The browser fetches only today's file.
+- **Daily puzzles** are generated ahead of time by `scripts/gen-puzzle.ts`, one JSON file per date. Seeds come from the date and a secret, so the same code, package versions and secret always give the same files, and nobody can generate future days without the secret. Each matchup is played AI vs AI and rerolled if it's lopsided. The files are stored in Workers KV so a day's teams never change once published. The browser fetches only today's file, and the Worker won't serve a day before it begins.
 - **The AI** (`src/ai/`) scores every legal option with `@smogon/calc` damage estimates, plus speed, status, setup, hazard, recovery and switching heuristics, and occasionally takes a close runner-up. It sees the player's full team.
 - **The battle** runs in a Web Worker (`src/worker/battle.worker.ts`) that loads only when the player starts a battle. Inside it, `BattleSession` (`src/engine/session.ts`) drives the `@pkmn/sim` simulator and the opponent. It feeds only the player's side of the battle messages to an `@pkmn/client` battle, so the UI never sees information the player shouldn't have.
 - **The UI** (`src/ui/`) gets a plain, serializable `BattleView` (`src/engine/view.ts`) plus formatted log lines after each choice, and sends back choices like `move 2 terastallize` or `switch 4`.
@@ -21,9 +21,9 @@ src/engine/          Battle session, battle runner, view types, random bot, puzz
 src/game/            Dates and puzzle numbers, saved data, daily lock rules, stats, share text, export/import, the practice save
 src/worker/          The battle Web Worker and its message types
 src/ui/              React battle screen, worker hook, formatting helpers
-src/cloudflare/      The Cloudflare Worker that answers Discord's /showdol command
+src/cloudflare/      The Cloudflare Worker: Discord's /showdol command and date-gated puzzles
 scripts/             Puzzle generation and curation, test and AI harnesses, bundle measurement
-public/puzzles/      Generated daily puzzle files
+public/puzzles/      Local copy of the daily puzzle files (git ignores it; served from KV)
 public/sprites/gen5/ Self-hosted Pokémon sprites and their species index
 brand/               Logo and link preview sources (SVG)
 docs/                These docs and the README screenshots
