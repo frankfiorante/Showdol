@@ -237,7 +237,7 @@ export class BattleSession {
       const simMon = this.sim.sides[1].pokemon.find(mon => `p2: ${mon.name}` === p.originalIdent);
       const ignoreAbility = !ability && possibleAbilities?.length !== 1;
       const moveType = (id: string) => simMon ? moveTyping(this.sim, simMon, id, {ignoreAbility}).type : Dex.moves.get(id).type;
-      const types = p.terastallized ? [p.terastallized] : [...(this.client.gen.species.get(species)?.types ?? [])];
+      const types = this.foeTypes(p, species);
       const knownAbility = ignoreAbility ? undefined : ability ?? possibleAbilities?.[0];
       const ctx: PokemonContext = {
         species,
@@ -284,6 +284,24 @@ export class BattleSession {
       totalPokemon: side.totalPokemon || 6,
       conditions: sideConditions(side.sideConditions),
     };
+  }
+
+  /**
+   * A foe's types as the player has seen them: Terastallized, or changed by Protean, Soak,
+   * Reflect Type, Transform etc., with Roost's lost Flying and Forest's Curse's added type.
+   * The client never clears a fainted Pokémon's volatiles, so a fainted one shows its species' types.
+   */
+  private foeTypes(p: ClientPokemon, species: string): string[] {
+    if (p.terastallized) return [p.terastallized];
+    const speciesTypes = [...(this.client.gen.species.get(species)?.types ?? [])];
+    if (p.fainted) return speciesTypes;
+    let types: string[] = p.volatiles.typechange?.apparentType?.split('/') ?? speciesTypes;
+    if (p.volatiles.roost && types.includes('Flying')) {
+      types = types.filter(t => t !== 'Flying');
+      if (!types.length) types = ['Normal'];
+    }
+    const added = p.addedType;
+    return added && !types.includes(added) ? [...types, added] : types;
   }
 
   /**

@@ -16,7 +16,7 @@ Run with `pnpm <script>`. CI runs `typecheck`, `daily:check`, `session:check`, `
 | Command | What it does |
 | --- | --- |
 | `pnpm daily:check` | Unit checks for dates, puzzle numbers, the save format, the daily lock, stats, share text and export/import (runs in a time zone with daylight saving time) |
-| `pnpm session:check` | Plays battles through `BattleSession` with a random player, checking invariants (including that the opponent tooltip's Speed and ability estimates contain the real values) and resuming each one from a random save point. Uses the puzzles in `public/puzzles/`, with every fourth battle on freshly generated practice teams. Without that folder (as in CI) every battle uses practice teams. Takes `--n 300` and `--print` |
+| `pnpm session:check` | Plays battles through `BattleSession` with a random player, checking invariants (including that the opponent's shown types match the real ones and its tooltip's Speed and ability estimates contain the real values) and resuming each one from a random save point. Uses the puzzles in `public/puzzles/`, with every fourth battle on freshly generated practice teams. Without that folder (as in CI) every battle uses practice teams. Takes `--n 300` and `--print` |
 | `pnpm worker:check` | Checks the Worker. Discord endpoint, with a throwaway key pair: signed pings and commands are answered, bad signatures get 401. Puzzles: days that have begun somewhere on Earth are served, later days get 404. Other paths go to the site |
 
 ## Puzzles and the AI

@@ -82,6 +82,12 @@ for (let i = 0; i < n; i++) {
       if (shown.possibleAbilities && !shown.possibleAbilities.includes(realAbility)) {
         fail(`${shown.species} ability ${realAbility} not in ${shown.possibleAbilities.join('/')} on ${pz.date}`);
       }
+      // Types are public (type changes are announced), so they must match exactly. A Stellar
+      // Tera keeps its types in the sim but shows as Stellar.
+      const realTypes = (real.terastallized === 'Stellar' ? ['Stellar'] : real.getTypes()).join('/');
+      if (shown.types.join('/') !== realTypes) {
+        fail(`${shown.species} shown as ${shown.types.join('/')}, really ${realTypes}, turn ${v.turn} on ${pz.date}`);
+      }
     }
     if (v.turn >= forfeitAt) { step = s.forfeit(); break; }
     try {
@@ -125,5 +131,5 @@ for (let i = 0; i < n; i++) {
 }
 const ms = performance.now() - t0;
 console.log(`${n} battles (${practice} with practice teams): player won ${wins}, forfeits ${forfeits}, avg turns ${(turns / n).toFixed(1)}, rejected choices ${rejected}`);
-console.log(`foe speed/ability estimates contained the real values in ${hintChecks} checks`);
+console.log(`foe types matched and speed/ability estimates contained the real values in ${hintChecks} checks`);
 console.log(`resumes identical; ${(ms / n).toFixed(1)} ms per battle incl. replay`);
