@@ -5,7 +5,7 @@
  * It sees the whole battle (including the player's full team), per docs/plan.md.
  * Scores are in rough "points": ~100 for an attack that does a full HP bar.
  */
-import type {Battle, Pokemon, PRNG, Side} from '@pkmn/sim';
+import type {Battle, Move, Pokemon, PRNG, Side} from '@pkmn/sim';
 import type {BotRequest} from '@/engine/random-bot';
 import type {Opponent} from '@/engine/opponent';
 import {estimate, type DamageEstimate} from './calc';
@@ -35,6 +35,8 @@ export interface AIWeights {
   status: number;
   hazards: number;
   recovery: number;
+  /** Switch bonus, per 100% of extra damage the new Pokémon does, when we're idle against a foe that can set up. */
+  setupThreat: number;
 }
 
 export const DEFAULT_WEIGHTS: AIWeights = {
@@ -52,6 +54,7 @@ export const DEFAULT_WEIGHTS: AIWeights = {
   status: 45,
   hazards: 12,
   recovery: 110,
+  setupThreat: 60,
 };
 
 interface Option {
@@ -75,6 +78,7 @@ const BLOCKED_MOVES: Record<string, string[]> = {
 };
 /** Move targets that aim at the foe's Pokémon (not its side of the field). */
 const AT_FOE = new Set(['normal', 'any', 'adjacentFoe', 'allAdjacentFoes', 'allAdjacent', 'randomNormal']);
+const IDLE_SCORE = 15;
 
 export function heuristicOpponent(w: AIWeights = DEFAULT_WEIGHTS): Opponent {
   return {
@@ -112,6 +116,7 @@ function asSeen(p: Pokemon): Pokemon {
   const visible: Record<string | symbol, unknown> = {
     hp: Math.max(1, Math.round((p.hp / p.maxhp) * shown.maxhp)),
     status: p.status,
+    statusState: p.statusState,
     boosts: p.boosts,
     volatiles: p.volatiles,
     isActive: true,
@@ -184,6 +189,23 @@ class Evaluator {
     return Math.min(dmg, this.hpFrac(mon));
   }
 
+  private canSetUp(mon: Pokemon) {
+    return mon.moveSlots.some(s => {
+      const move = this.battle.dex.moves.get(s.id);
+      if (move.category !== 'Status' || s.pp <= 0) return false;
+      const boosts = move.target === 'self' ? move.boosts : move.self?.boosts;
+      return !!boosts && Object.entries(boosts).some(([k, v]) => (v ?? 0) > 0 && mon.boosts[k as 'atk'] < 6);
+    });
+  }
+
+  private foeCantAct() {
+    const foe = this.target!;
+    if (foe.volatiles.mustrecharge) return true;
+    if (foe.status !== 'slp') return false;
+    const left = foe.statusState.time - (foe.hasAbility('earlybird') ? 2 : 1);
+    return left > 0 && !foe.moveSlots.some(s => this.battle.dex.moves.get(s.id).sleepUsable);
+  }
+
   forcedSwitchOptions(req: BotRequest): Option[] {
     const team = req.side.pokemon;
     const reviving = team.some(p => p.active && p.reviving);
@@ -219,18 +241,22 @@ class Evaluator {
     // The sim marks a trap by an unrevealed ability (Shadow Tag, Arena Trap...) as 'hidden' and
     // leaves it out of the request; the AI sees the whole battle, so it checks the Pokémon itself.
     if (!active.trapped && !this.self.trapped) {
-      // Switching gives the foe a free hit, so only consider it under pressure:
-      // likely to be KO'd, losing the damage race badly, or unable to hurt the foe.
+      // Switching gives the foe a free hit, so only consider it under pressure: likely to be KO'd,
+      // losing the damage race badly, unable to hurt the foe, or idle while it can set up.
       const ours = this.best(this.self, this.target);
       const struggling = active.moves.length === 1 && active.moves[0].id === 'struggle';
-      const pressured = struggling || threat.pKO > 0.4 || threat.exp > 0.55 + ours.exp / 2 || ours.exp < 0.15;
+      // Staying in with nothing useful to do hands a foe that can set up a free boost.
+      const outpaced = Math.max(-Infinity, ...plain.map(p => p.score)) < IDLE_SCORE && this.canSetUp(this.target);
+      const pressured = struggling || outpaced || threat.pKO > 0.4 || threat.exp > 0.55 + ours.exp / 2 || ours.exp < 0.15;
       const current = this.matchup(this.self, false);
-      const cost = this.w.switchCost + (pressured ? 0 : this.w.comfortableSwitchCost) +
+      // A foe that can't act this turn can't punish a switch.
+      const cost = (this.foeCantAct() ? 0 : this.w.switchCost + (pressured ? 0 : this.w.comfortableSwitchCost)) +
         (this.self.activeTurns === 0 ? this.w.switchChurn : 0);
       req.side.pokemon.forEach((p, i) => {
         if (p.active || fainted(p.condition)) return;
         const mon = this.me.pokemon[i];
-        const gain = (this.matchup(mon, true) - current) * this.w.switchGain;
+        let gain = (this.matchup(mon, true) - current) * this.w.switchGain;
+        if (outpaced) gain += Math.max(0, this.best(mon, this.target!).exp - ours.exp) * this.w.setupThreat;
         options.push({choice: `switch ${i + 1}`, score: gain - cost});
       });
     }
@@ -252,6 +278,7 @@ class Evaluator {
       if (likelyKOd) score *= 1 - this.w.outspedPenalty * threat.pKO;
       if (move.recoil) score -= (e.exp * target.hp * (move.recoil[0] / move.recoil[1]) / self.maxhp) * 60;
       if (move.struggleRecoil) score -= 0.25 * 60;
+      score -= this.contactRecoilFrac(move) * 60;
       if (move.mindBlownRecoil || move.id === 'steelbeam') score -= 30;
       if (SELF_DESTRUCT.has(move.id)) score = e.pKO > 0.5 && this.hpFrac(self) < 0.4 ? score : score - 80;
       if (PIVOTS.has(move.id)) score += 5;
@@ -269,6 +296,20 @@ class Evaluator {
       return {score, pKO: e.pKO};
     }
     return {score: this.scoreStatus(id, threat, likelyKOd), pKO: 0};
+  }
+
+  private contactRecoilFrac(move: Move) {
+    const self = this.self;
+    const target = this.target!;
+    if (!move.flags.contact || self.hasAbility(['longreach', 'magicguard']) || self.hasItem('protectivepads') ||
+        (move.flags.punch && self.hasItem('punchingglove'))) return 0;
+    const perHit = (target.hasItem('rockyhelmet') ? 1 / 6 : 0) + (target.hasAbility(['roughskin', 'ironbarbs']) ? 1 / 8 : 0);
+    if (!perHit) return 0;
+    const {multihit} = move;
+    // 2-5 hits average 3.1; Skill Link always hits 5 and Loaded Dice 4-5.
+    const hits = !multihit ? 1 : typeof multihit === 'number' ? multihit
+      : self.hasAbility('skilllink') ? multihit[1] : self.hasItem('loadeddice') ? 4.5 : 3.1;
+    return Math.min(this.hpFrac(self), perHit * hits);
   }
 
   private scoreStatus(id: string, threat: DamageEstimate, likelyKOd: boolean): number {
