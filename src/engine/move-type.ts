@@ -36,10 +36,21 @@ export function moveTyping(battle: Battle, pokemon: Pokemon, moveId: string, opt
     // These pick Physical from the user's stats in ModifyMove. Most ModifyMove handlers aren't
     // safe to run early (Present and Magnitude roll the PRNG), so only these are.
     if (STAT_CATEGORY.has(move.id)) battle.singleEvent('ModifyMove', move, null, pokemon, target, move, move);
+    // Struggle turns typeless in ModifyMove, which also logs a line, so it can't run early.
+    if (move.id === 'struggle') return {type: '???', category: 'Physical'};
+    if (move.id === 'shellsidearm' && target) return {type: move.type, category: shellSideArm(pokemon, target)};
     return {type: move.type, category: move.category};
   } finally {
     pokemon.terastallized = terastallized;
     pokemon.species = species;
     pokemon.ability = ability;
   }
+}
+
+/** Its ModifyMove rolls the PRNG on a tie, so this repeats the comparison and calls a tie Special. */
+function shellSideArm(user: Pokemon, target: Pokemon): MoveTyping['category'] {
+  const base = Math.floor(2 * user.level / 5 + 2) * 90;
+  const physical = Math.floor(Math.floor(base * user.getStat('atk', false, true) / target.getStat('def', false, true)) / 50);
+  const special = Math.floor(Math.floor(base * user.getStat('spa', false, true) / target.getStat('spd', false, true)) / 50);
+  return physical > special ? 'Physical' : 'Special';
 }

@@ -205,6 +205,15 @@ const PLATES: Record<string, string> = {
   Ground: 'earthplate', Ice: 'icicleplate', Poison: 'toxicplate', Psychic: 'mindplate', Rock: 'stoneplate',
   Steel: 'ironplate', Water: 'splashplate',
 };
+const SIGNATURE_ITEMS: Record<string, [species: string[], types: string[]]> = {
+  adamantorb: [['Dialga'], ['Steel', 'Dragon']], adamantcrystal: [['Dialga'], ['Steel', 'Dragon']],
+  lustrousorb: [['Palkia'], ['Water', 'Dragon']], lustrousglobe: [['Palkia'], ['Water', 'Dragon']],
+  griseousorb: [['Giratina'], ['Ghost', 'Dragon']], griseouscore: [['Giratina'], ['Ghost', 'Dragon']],
+  souldew: [['Latias', 'Latios'], ['Psychic', 'Dragon']],
+};
+const MASK_FORMS: Record<string, string> = {
+  cornerstonemask: 'Ogerpon-Cornerstone', hearthflamemask: 'Ogerpon-Hearthflame', wellspringmask: 'Ogerpon-Wellspring',
+};
 const ATE = new Set(['aerilate', 'pixilate', 'refrigerate', 'galvanize']);
 const TERRAIN_TYPES: Record<string, [string, string]> = {
   electricterrain: ['Electric', 'Electric Terrain'],
@@ -345,6 +354,13 @@ export function movePower(
   }
 
   if (user.item && (TYPE_ITEMS[typing.type] === user.item || PLATES[typing.type] === user.item)) mod(1.2, Dex.items.get(user.item).name);
+  // Charge, or Electromorphosis and Wind Power, which charge it up the same way.
+  if (typing.type === 'Electric' && user.volatiles.has('charge')) mod(2, 'Charge');
+  const signature = SIGNATURE_ITEMS[user.item];
+  if (signature && signature[0].includes(Dex.species.get(user.species).baseSpecies) && signature[1].includes(typing.type)) {
+    mod(4915 / 4096, Dex.items.get(user.item).name);
+  }
+  if (MASK_FORMS[user.item] && user.species.startsWith(MASK_FORMS[user.item])) mod(4915 / 4096, Dex.items.get(user.item).name);
   if (user.item === 'muscleband' && typing.category === 'Physical') mod(1.1, 'Muscle Band');
   if (user.item === 'wiseglasses' && typing.category === 'Special') mod(1.1, 'Wise Glasses');
   if (user.item === 'punchingglove' && f.punch) mod(1.1, 'Punching Glove');

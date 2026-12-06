@@ -121,6 +121,8 @@ const INFO: Record<string, Info> = {
   quarkdrive: {kind: 'volatile', icon: 'sparkle', color: '#eab308', tone: 'good',
     desc: 'Its highest stat is boosted: 1.5× if Speed, 1.3× otherwise.'},
   flashfire: {kind: 'volatile', icon: 'sparkle', color: '#ea580c', tone: 'good', desc: 'Its Fire moves deal 1.5× damage.'},
+  healblock: {kind: 'volatile', icon: 'ban', color: '#ec4899', tone: 'bad',
+    desc: 'Can’t heal: healing moves fail, and Leftovers, draining moves and the like restore nothing.'},
   charge: {kind: 'volatile', icon: 'bolt', color: '#eab308', tone: 'good', desc: 'Its next Electric move deals double damage.'},
   magnetrise: {kind: 'volatile', icon: 'float', color: '#60a1b8', tone: 'good', desc: 'Immune to Ground moves for 5 turns.'},
   aquaring: {kind: 'volatile', icon: 'heal', color: '#3b82f6', tone: 'good', desc: 'Heals 1/16 of its max HP each turn.'},

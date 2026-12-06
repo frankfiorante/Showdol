@@ -156,6 +156,7 @@ export class BattleSession {
       const text = this.formatter.formatText(args as never, kwArgs as never);
       if (text) out.push(text);
       this.client.add(args as never, kwArgs as never);
+      if (args[0] === 'upkeep') this.dropFizzledFutureAttacks();
     }
     // The client is deliberately never given |request| data: the player's own
     // side comes straight from the sim, and keeping the client's state a pure
@@ -163,6 +164,14 @@ export class BattleSession {
     const formatted = out.join('').split('\n').filter(l => l.trim() !== '');
     this.log.push(...formatted);
     return formatted;
+  }
+
+  // A future attack whose target fainted or was its user gets a -hint, never an -end, and the
+  // client ignores the next -start of that move while the spent one is still filed.
+  private dropFizzledFutureAttacks() {
+    for (const side of [this.client.p1, this.client.p2]) {
+      for (const id of FUTURE) if (side.sideConditions[id]?.minDuration === 0) side.removeSideCondition(toID(id));
+    }
   }
 
   view(): BattleView {
@@ -216,14 +225,14 @@ export class BattleSession {
       active: team.find(p => p.active) ?? null,
       team,
       totalPokemon: team.length,
-      conditions: sideConditions(clientSide.sideConditions),
+      conditions: sideConditions(clientSide.sideConditions, clientSide.foe.sideConditions),
     };
   }
 
   private foeSide(): SideView {
     const side = this.client.p2;
     const toView = (p: ClientPokemon): PokemonView => {
-      const ability = abilityName(p.ability);
+      const ability = abilityName(p.ability, p.speciesForme);
       const item = itemName(p.item);
       const isActive = side.active.includes(p);
       // The client never clears Transform from a Pokémon that fainted transformed, so it would
@@ -282,7 +291,7 @@ export class BattleSession {
       active: active && !active.fainted ? toView(active) : null,
       team: withoutIllusionGhosts(side.team).map(toView),
       totalPokemon: side.totalPokemon || 6,
-      conditions: sideConditions(side.sideConditions),
+      conditions: sideConditions(side.sideConditions, side.foe.sideConditions),
     };
   }
 
@@ -354,7 +363,7 @@ export class BattleSession {
   private foeActiveAbility(): string | undefined {
     const p = this.client.p2.active[0];
     if (!p || p.fainted || p.volatiles.gastroacid) return undefined;
-    const known = abilityName(p.ability);
+    const known = abilityName(p.ability, p.speciesForme);
     if (known) return toID(known);
     const possible = p.volatiles.transform ? undefined : hintFor(p.speciesForme)?.abilities;
     return possible?.length === 1 ? toID(possible[0]) : undefined;
@@ -513,8 +522,15 @@ function lostItem(p: ClientPokemon) {
   return name && `${name} (${p.lastItemEffect || 'lost'})`;
 }
 
-function abilityName(id: string) {
+/**
+ * Calyrex's As One announces itself, then acts as Unnerve and Chilling or Grim Neigh,
+ * and the client keeps the last name it saw.
+ */
+const AS_ONE: Record<string, string> = {'Calyrex-Ice': 'As One (Glastrier)', 'Calyrex-Shadow': 'As One (Spectrier)'};
+
+function abilityName(id: string, species?: string) {
   if (!id) return undefined;
+  if (species && AS_ONE[species]) return AS_ONE[species];
   const plain = Dex.abilities.get(id);
   if (plain.exists) return plain.name;
   const stripped = Dex.abilities.get(id.replace(/^ability/, ''));
@@ -582,6 +598,8 @@ function effectiveness(sim: Battle, moveId: string, moveType: string, types: str
     const own = move.onEffectiveness?.call(sim, mod, null as never, type, move as never);
     typeMod += typeof own === 'number' ? own : mod;
   }
+  const fixedDamage = move.damage || move.damageCallback || move.ohko;
+  if (fixedDamage) return 1;
   return 2 ** typeMod;
 }
 
@@ -592,18 +610,23 @@ function nonZero(boosts: Record<string, number>) {
 const SHOWN_VOLATILES = new Set([
   'confusion', 'substitute', 'leechseed', 'taunt', 'encore', 'torment', 'yawn', 'perishsong',
   'curse', 'saltcure', 'focusenergy', 'protosynthesis', 'quarkdrive', 'flashfire', 'disable',
-  'magnetrise', 'aquaring', 'ingrain', 'destinybond', 'partiallytrapped', 'trapped', 'charge',
+  'magnetrise', 'aquaring', 'ingrain', 'destinybond', 'partiallytrapped', 'trapped', 'charge', 'healblock',
 ]);
 
+/** The client keys a binding move's trap by the move (magmastorm, infestation...), not "partiallytrapped". */
+const BINDING = new Set<string>(Dex.moves.all().filter(m => m.volatileStatus === 'partiallytrapped').map(m => m.id));
+
 function volatiles(p: ClientPokemon): ConditionView[] {
-  return Object.keys(p.volatiles)
-    .filter(id => SHOWN_VOLATILES.has(id))
-    .map(id => {
-      // Perish Song's count is the only volatile duration the client tracks.
-      const d = id === 'perishsong' ? p.volatiles.perishsong.duration : undefined;
-      const count = typeof d === 'number' ? d : undefined;
-      return {id, name: Dex.conditions.get(id).name || id, turns: count ? {min: count, max: count} : undefined};
-    });
+  return Object.keys(p.volatiles).flatMap(key => {
+    // An ability's effect is keyed "ability:flashfire".
+    const id = BINDING.has(key) ? 'partiallytrapped' : key.replace(/^ability:/, '');
+    if (!SHOWN_VOLATILES.has(id)) return [];
+    // Perish Song's count is the only volatile duration the client tracks.
+    const d = id === 'perishsong' ? p.volatiles.perishsong.duration : undefined;
+    const count = typeof d === 'number' ? d : undefined;
+    const name = BINDING.has(key) ? Dex.moves.get(key).name : Dex.conditions.get(id).name || id;
+    return [{id, name, turns: count ? {min: count, max: count} : undefined}];
+  });
 }
 
 interface Timed {minDuration: number; maxDuration: number}
@@ -629,8 +652,16 @@ function fieldView(field: ClientBattle['field']): BattleView['field'] {
   };
 }
 
-function sideConditions(conds: Record<string, {name: string; level: number} & Timed>): ConditionView[] {
-  return Object.entries(conds).map(([id, c]) => ({
+/** The client files a future attack under its user's side; show it on the side it will hit. */
+const FUTURE = new Set(['futuresight', 'doomdesire']);
+type ClientConditions = Record<string, {name: string; level: number} & Timed>;
+
+function sideConditions(own: ClientConditions, foe: ClientConditions): ConditionView[] {
+  const conds = [
+    ...Object.entries(own).filter(([id]) => !FUTURE.has(id)),
+    ...Object.entries(foe).filter(([id]) => FUTURE.has(id)),
+  ];
+  return conds.map(([id, c]) => ({
     id, name: c.name, layers: c.level > 1 ? c.level : undefined, turns: turnsLeft(c),
   }));
 }
