@@ -64,6 +64,15 @@ const REMOVAL = new Set(['defog', 'rapidspin', 'mortalspin', 'tidyup', 'courtcha
 const PIVOTS = new Set(['uturn', 'voltswitch', 'flipturn', 'partingshot', 'teleport', 'chillyreception', 'shedtail']);
 const SCREENS = new Set(['reflect', 'lightscreen', 'auroraveil']);
 const SELF_DESTRUCT = new Set(['explosion', 'selfdestruct', 'mistyexplosion', 'finalgambit', 'memento', 'healingwish', 'lunardance']);
+/** Status moves of the type are absorbed too, so Will-O-Wisp fails into Flash Fire. */
+const ABSORB: Record<string, string> = {
+  flashfire: 'Fire', wellbakedbody: 'Fire', voltabsorb: 'Electric', lightningrod: 'Electric', motordrive: 'Electric',
+  waterabsorb: 'Water', stormdrain: 'Water', dryskin: 'Water', sapsipper: 'Grass', eartheater: 'Ground',
+};
+const BLOCKED_MOVES: Record<string, string[]> = {
+  oblivious: ['taunt', 'attract', 'captivate'],
+  aromaveil: ['taunt', 'encore', 'attract', 'torment', 'disable', 'healblock'],
+};
 /** Move targets that aim at the foe's Pokémon (not its side of the field). */
 const AT_FOE = new Set(['normal', 'any', 'adjacentFoe', 'allAdjacentFoes', 'allAdjacent', 'randomNormal']);
 
@@ -82,7 +91,9 @@ function pick(options: Option[], rng: PRNG, w: AIWeights): string | undefined {
   if (!options.length) return undefined;
   const sorted = [...options].sort((a, b) => b.score - a.score);
   const [best, second] = sorted;
-  if (second && best.score > 0 && second.score >= best.score * w.randomMargin && rng.random(100) < w.randomPct) {
+  // A runner-up never spends the one Tera of the battle.
+  if (second && best.score > 0 && second.score >= best.score * w.randomMargin && !second.choice.endsWith('terastallize') &&
+      rng.random(100) < w.randomPct) {
     return second.choice;
   }
   return best.choice;
@@ -190,20 +201,24 @@ class Evaluator {
     const threat = this.best(this.target, this.self);
     const threatIfTera = active.canTerastallize ? this.best(this.target, this.self, {defenderTera: true}) : threat;
 
-    active.moves.forEach((m, i) => {
-      if (m.disabled) return;
-      const plain = this.scoreMove(m.id, false, threat);
-      options.push({choice: `move ${i + 1}`, score: plain.score});
-      if (active.canTerastallize) {
+    const usable = active.moves.map((m, i) => ({m, i})).filter(({m}) => !m.disabled);
+    const plain = usable.map(({m}) => this.scoreMove(m.id, false, threat));
+    usable.forEach(({i}, k) => options.push({choice: `move ${i + 1}`, score: plain[k].score}));
+    if (active.canTerastallize) {
+      // One rule (docs/plan.md): Tera only when it flips a knockout either way,
+      // judged against our best move without it, not just the same move.
+      const bestPlainKO = Math.max(0, ...plain.map(p => p.pKO));
+      const flipsTheirs = threat.pKO >= 0.5 && threatIfTera.pKO < 0.5;
+      usable.forEach(({m, i}) => {
         const tera = this.scoreMove(m.id, true, threatIfTera);
-        // One rule (docs/plan.md): Tera only when it flips a knockout either way.
-        const flipsOurs = tera.pKO >= 0.5 && plain.pKO < 0.5;
-        const flipsTheirs = threat.pKO >= 0.5 && threatIfTera.pKO < 0.5;
+        const flipsOurs = tera.pKO >= 0.5 && bestPlainKO < 0.5;
         if (flipsOurs || flipsTheirs) options.push({choice: `move ${i + 1} terastallize`, score: tera.score + 5});
-      }
-    });
+      });
+    }
 
-    if (!active.trapped) {
+    // The sim marks a trap by an unrevealed ability (Shadow Tag, Arena Trap...) as 'hidden' and
+    // leaves it out of the request; the AI sees the whole battle, so it checks the Pokémon itself.
+    if (!active.trapped && !this.self.trapped) {
       // Switching gives the foe a free hit, so only consider it under pressure:
       // likely to be KO'd, losing the damage race badly, or unable to hurt the foe.
       const ours = this.best(this.self, this.target);
@@ -242,6 +257,7 @@ class Evaluator {
       if (PIVOTS.has(move.id)) score += 5;
       // Moves that only work in some situations.
       if ((move.id === 'fakeout' || move.id === 'firstimpression') && self.activeTurns > 0) return {score: -50, pKO: 0};
+      if (move.flags.futuremove && this.foe.slotConditions[target.position]?.futuremove) return {score: -50, pKO: 0};
       if (move.id === 'suckerpunch' || move.id === 'thunderclap') score *= 0.6; // fails if the target doesn't attack
       if (move.id === 'focuspunch') score *= 0.3;
       if (move.flags.charge && self.getItem().id !== 'powerherb' &&
@@ -318,7 +334,8 @@ class Evaluator {
     if (move.heal || move.flags.heal || ['rest', 'strengthsap', 'synthesis', 'morningsun', 'moonlight', 'shoreup'].includes(move.id)) {
       if (hp > 0.75) return -10;
       const missing = 1 - hp;
-      return missing * this.w.recovery - (threat.exp * hp > missing ? 40 : 0);
+      const score = missing * this.w.recovery - (threat.exp * hp > missing ? 40 : 0);
+      return score > 0 ? score * doomed : score;
     }
 
     // Stat boosts for ourselves.
@@ -340,22 +357,39 @@ class Evaluator {
     if (['whirlwind', 'roar', 'dragontail', 'circlethrow'].includes(move.id)) {
       return Object.values(target.boosts).some(v => v > 0) ? 50 : 10;
     }
-    if (move.id === 'healbell' || move.id === 'aromatherapy') return hp < 0.6 ? 35 : 10;
+    if (move.id === 'healbell' || move.id === 'aromatherapy') {
+      const statused = this.me.pokemon.filter(p => p.hp && p.status).length;
+      return statused ? (20 + 15 * statused) * doomed : -50;
+    }
+    if (move.id === 'sleeptalk') return self.status === 'slp' ? 10 : -50;
+    if (move.id === 'leechseed' && (target.volatiles.leechseed || target.hasType('Grass'))) return -50;
+    if (move.id === 'taunt' && target.volatiles.taunt) return -50;
+    if (move.id === 'encore') {
+      // Fails on a target that hasn't moved since coming in (unless it moves first this turn),
+      // is already encored, or last used a move Encore can't repeat.
+      const last = target.lastMove;
+      if (target.volatiles.encore || (last ? last.flags.failencore : !this.faster(target, self))) return -50;
+    }
     if (['taunt', 'encore', 'trick', 'switcheroo', 'destinybond', 'painsplit', 'leechseed'].includes(move.id)) return 20 * doomed;
+    const noSwitchIn = !this.battle.canSwitch(self.side);
+    if (move.id === 'teleport' && noSwitchIn) return -50;
+    if (move.id === 'shedtail' && (noSwitchIn || self.hp <= Math.floor(self.maxhp / 2))) return -50;
     if (PIVOTS.has(move.id)) return 20;
     return 10 * doomed;
   }
 
-  /**
-   * True if a status move aimed at the foe fails outright: Prankster-boosted
-   * into a Dark type, into Good as Gold, or bounced back by Magic Bounce.
-   */
-  private statusFails(move: {target: string; flags: {reflectable?: 1}}) {
+  private statusFails(move: {id: string; target: string; type: string; flags: {reflectable?: 1; bypasssub?: 1; sound?: 1}}) {
     if (!AT_FOE.has(move.target)) return false;
     const target = this.target!;
-    if (this.self.hasAbility('prankster') && !this.battle.dex.getImmunity('prankster', target)) return true;
-    const ability = target.getAbility().id;
-    return ability === 'goodasgold' || (ability === 'magicbounce' && !!move.flags.reflectable);
+    const self = this.self;
+    if (self.hasAbility('prankster') && !this.battle.dex.getImmunity('prankster', target)) return true;
+    if (target.volatiles.substitute && !move.flags.bypasssub && !self.hasAbility('infiltrator')) return true;
+    const ability = target.getAbility();
+    if (ability.flags.breakable && self.hasAbility(['moldbreaker', 'teravolt', 'turboblaze'])) return false;
+    if (ability.id === 'goodasgold' || (ability.id === 'magicbounce' && move.flags.reflectable)) return true;
+    if (ability.id === 'soundproof' && move.flags.sound) return true;
+    if (BLOCKED_MOVES[ability.id]?.includes(move.id)) return true;
+    return ABSORB[ability.id] === move.type;
   }
 
   /**

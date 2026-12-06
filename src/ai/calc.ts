@@ -29,9 +29,9 @@ export interface DamageEstimate {
 
 const NONE: DamageEstimate = {exp: 0, pKO: 0};
 
-/** A calc Pokémon for a sim Pokémon. `tera` forces the Tera state on or off. */
-export function toCalc(p: Pokemon, tera?: boolean): CalcPokemon {
-  const isTera = tera ?? !!p.terastallized;
+/** A calc Pokémon for a sim Pokémon. */
+export function toCalc(p: Pokemon, terastallizing?: boolean): CalcPokemon {
+  const isTera = !!terastallizing || !!p.terastallized;
   const {atk, def, spa, spd, spe} = p.boosts;
   return new CalcPokemon(gen, p.species.name, {
     level: p.level,
