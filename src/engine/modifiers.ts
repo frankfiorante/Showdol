@@ -229,7 +229,7 @@ const TERRAIN_TYPES: Record<string, [string, string]> = {
  */
 export function movePower(
   move: Move, typing: {type: string; category: string}, user: PokemonContext & {grounded: boolean},
-  target: TargetContext | undefined, field: FieldContext, effectiveness?: number,
+  target: TargetContext | undefined, field: FieldContext, typeEffectiveness?: number,
 ): MovePower | undefined {
   if (typing.category === 'Status') return undefined;
   const mods: string[] = [];
@@ -335,7 +335,6 @@ export function movePower(
       if (typing.category === 'Physical' && (user.status === 'psn' || user.status === 'tox')) mod(1.5, 'Toxic Boost');
       break;
     case 'flareboost': if (typing.category === 'Special' && user.status === 'brn') mod(1.5, 'Flare Boost'); break;
-    case 'tintedlens': if (effectiveness && effectiveness < 1) mod(2, 'Tinted Lens'); break;
     case 'supremeoverlord':
       if (user.fallen) mod([4096, 4506, 4915, 5325, 5734, 6144][Math.min(5, user.fallen)] / 4096, 'Supreme Overlord');
       break;
@@ -366,7 +365,7 @@ export function movePower(
   if (user.item === 'punchingglove' && f.punch) mod(1.1, 'Punching Glove');
 
   if (move.id === 'knockoff' && target?.item) mod(1.5, 'Foe holds an item');
-  if ((move.id === 'collisioncourse' || move.id === 'electrodrift') && effectiveness && effectiveness > 1) mod(5461 / 4096, 'Super effective');
+  if ((move.id === 'collisioncourse' || move.id === 'electrodrift') && typeEffectiveness && typeEffectiveness > 1) mod(5461 / 4096, 'Super effective');
 
   // Weather. Sun and rain go by the target's weather, which its Utility Umbrella can shut out.
   const targetWeather = target?.item === 'utilityumbrella' && (SUN.has(field.weather) || RAIN.has(field.weather)) ? '' : field.weather;

@@ -82,10 +82,7 @@ export interface MoveOption {
   desc: string;
   /** Showdown-style flag notes, e.g. "Contact", "Sound", "Not blocked by Protect". */
   flags: string[];
-  /**
-   * Type effectiveness against the foe's active Pokémon from its known types
-   * (0, 0.25, 0.5, 1, 2, 4). Abilities aren't considered. Absent for status moves.
-   */
+  /** Counts only revealed abilities and items, as Showdown does. Status moves get 0 or nothing. */
   effectiveness?: number;
   /** How the move changes if the user Terastallizes this turn (e.g. Tera Blast), when it does. */
   tera?: {type: string; category: MoveOption['category']; effectiveness?: number};

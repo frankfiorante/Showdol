@@ -432,10 +432,12 @@ function Controls({view, pending, notice, onChoose, onForfeit, forfeitNote}: {
 /** Damage multiplier, color class. Narrow phones drop the word "damage". */
 const EFFECTIVENESS: Record<number, [string, string]> = {
   0: ['No effect', 'none'],
+  0.125: ['⅛', 'weak'],
   0.25: ['¼', 'weak'],
   0.5: ['½', 'weak'],
   2: ['2×', 'strong'],
   4: ['4×', 'strong'],
+  8: ['8×', 'strong'],
 };
 
 function MoveButton({move, disabled, onClick}: {move: MoveOption; disabled: boolean; onClick: () => void}) {

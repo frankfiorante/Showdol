@@ -7,6 +7,7 @@ import {LogFormatter} from '@pkmn/view';
 import {FORMAT} from './puzzle';
 import type {BotRequest} from './random-bot';
 import {moveTyping} from './move-type';
+import {effectiveness, type EffectivenessTarget} from './effectiveness';
 import {
   applyModifiers, fieldAbilityModifiers, modifiedStats, movePower, statModifiers,
   type FieldContext, type PokemonContext, type StatId, type TargetContext,
@@ -392,6 +393,25 @@ export class BattleSession {
     };
   }
 
+  private effectivenessTarget(foe: PokemonView | null, user: SimPokemon): EffectivenessTarget | undefined {
+    const p = this.client.p2.active[0];
+    if (!foe || !p) return undefined;
+    const userNeutralizingGas = user.ability === 'neutralizinggas' && !user.ignoringAbility();
+    const ability = userNeutralizingGas ? '' : this.foeActiveAbility() ?? '';
+    const itemSuppressed = !!this.sim.field.pseudoWeather.magicroom || !!p.volatiles.embargo || ability === 'klutz';
+    return {
+      species: foe.species,
+      types: foe.types,
+      terastallized: !!foe.terastallized,
+      ability,
+      item: foe.item && !itemSuppressed ? toID(foe.item) : '',
+      hp: foe.hp,
+      maxhp: foe.maxhp,
+      status: foe.status,
+      volatiles: new Set(Object.keys(p.volatiles)),
+    };
+  }
+
   private prompt(): Prompt | null {
     if (!this.needsChoice(0)) return null;
     const req = this.sim.sides[0].activeRequest!;
@@ -415,10 +435,9 @@ export class BattleSession {
     const field = this.fieldContext();
     const userCtx = {...this.ownContext(user), grounded: !!user.isGrounded()};
     const target = this.targetContext(foe);
+    const effTarget = this.effectivenessTarget(foe, user);
     const effectivenessOf = (moveId: string, typing: {type: string; category: string}) =>
-      typing.category === 'Status' || !foe
-        ? undefined
-        : effectiveness(this.sim, moveId, typing.type, foe.types, !!foe.terastallized);
+      effTarget ? effectiveness(this.sim, Dex.moves.get(moveId), typing, userCtx.ability, effTarget, field) : {};
     const moves: MoveOption[] = active.moves.map((m, i) => {
       // Not in the Dex, so it has no type or category.
       if (m.id === 'recharge') {
@@ -431,7 +450,7 @@ export class BattleSession {
       const typing = moveTyping(this.sim, user, m.id);
       const teraTyping = active.canTerastallize ? moveTyping(this.sim, user, m.id, {asTera: true}) : undefined;
       const tera = teraTyping && (teraTyping.type !== typing.type || teraTyping.category !== typing.category)
-        ? {...teraTyping, effectiveness: effectivenessOf(m.id, teraTyping)}
+        ? {...teraTyping, effectiveness: effectivenessOf(m.id, teraTyping).shown}
         : undefined;
       // A locked move (Outrage, a Solar Beam charge...) comes without PP; Struggle has none.
       const slotData = user.getMoveData(m.id);
@@ -441,7 +460,7 @@ export class BattleSession {
         name: m.move,
         ...typing,
         basePower: move.basePower,
-        power: movePower(move, typing, userCtx, target, field, effectivenessOf(m.id, typing)),
+        power: movePower(move, typing, userCtx, target, field, effectivenessOf(m.id, typing).chart),
         accuracy: move.accuracy,
         pp: m.pp ?? slotData?.pp ?? 0,
         maxpp: m.maxpp ?? slotData?.maxpp ?? 0,
@@ -449,7 +468,7 @@ export class BattleSession {
         priority: move.priority,
         desc: move.shortDesc || move.desc,
         flags: moveFlags(move),
-        effectiveness: effectivenessOf(m.id, typing),
+        effectiveness: effectivenessOf(m.id, typing).shown,
         tera,
       };
     });
@@ -577,30 +596,6 @@ function moveFlags(move: ReturnType<typeof Dex.moves.get>): string[] {
   if (hitsTarget && f.bypasssub && !f.sound) notes.push('Bypasses Substitute');
   if (f.reflectable) notes.push('Bounceable (Magic Bounce / Magic Coat)');
   return notes;
-}
-
-/**
- * Type-chart multiplier only: what the player could work out from the types shown, plus the
- * move's own type rules (Freeze-Dry on Water, Flying Press, Thousand Arrows on Flying).
- */
-function effectiveness(sim: Battle, moveId: string, moveType: string, types: string[], terastallized: boolean) {
-  // Stellar hits Terastallized Pokémon super effectively and everything else neutrally.
-  if (moveType === 'Stellar') return terastallized ? 2 : 1;
-  const move = sim.dex.moves.get(moveId);
-  // Only the per-type form: `true` (Future Sight, Bide) is about the move landing at all.
-  const ignoresImmunity = typeof move.ignoreImmunity === 'object' && move.ignoreImmunity[moveType];
-  if (!ignoresImmunity && !Dex.getImmunity(moveType, types)) return 0;
-  let typeMod = 0;
-  for (const type of types) {
-    const mod = Dex.getEffectiveness(moveType, type);
-    // Its handlers only read the defending type and the dex; with no target, Thousand Arrows'
-    // grounding check bows out and the chart's 0 against Flying stands.
-    const own = move.onEffectiveness?.call(sim, mod, null as never, type, move as never);
-    typeMod += typeof own === 'number' ? own : mod;
-  }
-  const fixedDamage = move.damage || move.damageCallback || move.ohko;
-  if (fixedDamage) return 1;
-  return 2 ** typeMod;
 }
 
 function nonZero(boosts: Record<string, number>) {
