@@ -267,6 +267,7 @@ class Evaluator {
 
     // Inflicting a major status.
     if (move.status && move.target !== 'self') {
+      if (move.status === 'slp' && this.sleepClauseBlocks()) return -50;
       if (target.status || target.volatiles.substitute || !this.canStatus(target, move.status, move)) return -20;
       const value: Record<string, number> = {
         slp: 70,
@@ -278,7 +279,10 @@ class Evaluator {
       };
       return (value[move.status] ?? 30) * (this.w.status / 45) * acc * doomed * (0.5 + this.hpFrac(target) / 2);
     }
-    if (move.id === 'yawn') return target.status || target.volatiles.yawn ? -20 : 35 * doomed;
+    if (move.id === 'yawn') {
+      if (this.sleepClauseBlocks()) return -50;
+      return target.status || target.volatiles.yawn ? -20 : 35 * doomed;
+    }
 
     // Entry hazards.
     if (HAZARDS[move.id]) {
@@ -352,6 +356,15 @@ class Evaluator {
     if (this.self.hasAbility('prankster') && !this.battle.dex.getImmunity('prankster', target)) return true;
     const ability = target.getAbility().id;
     return ability === 'goodasgold' || (ability === 'magicbounce' && !!move.flags.reflectable);
+  }
+
+  /**
+   * True if Sleep Clause Mod would stop us putting the foe to sleep: one of their Pokémon is
+   * already asleep from something other than its own side (Rest doesn't count). Mirrors the sim.
+   */
+  private sleepClauseBlocks() {
+    if (!this.battle.ruleTable.has('sleepclausemod')) return false;
+    return this.foe.pokemon.some(p => p.hp && p.status === 'slp' && !p.statusState.source?.isAlly(p));
   }
 
   private canStatus(target: Pokemon, status: string, move: {flags: {powder?: 1}; type: string}) {
