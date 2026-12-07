@@ -1,11 +1,3 @@
-/**
- * Checks the Worker (src/cloudflare/worker.ts). Discord endpoint, with a throwaway key
- * pair: signed pings and commands are answered, bad signatures get 401. Puzzles: days
- * that have begun somewhere are served from KV, later days and bad paths get 404.
- * Other paths go to the site.
- *
- *   pnpm worker:check
- */
 import assert from 'node:assert/strict';
 import worker, {type Env} from '@/cloudflare/worker';
 

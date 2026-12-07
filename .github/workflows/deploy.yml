@@ -1,6 +1,5 @@
 name: Deploy Project
 
-# Runs after "Test Project" passes on a push to main.
 on:
   workflow_run:
     workflows: ['Test Project']

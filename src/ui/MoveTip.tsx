@@ -13,7 +13,6 @@ function priorityText(priority: number) {
   return null;
 }
 
-/** Showdown-style details for one of the player's moves. */
 export function MoveTip({move}: {move: MoveOption}) {
   const priority = priorityText(move.priority);
   return (
@@ -44,7 +43,6 @@ export function MoveTip({move}: {move: MoveOption}) {
   );
 }
 
-/** Wraps a move button so hovering / long-pressing / focusing it shows the move's details. */
 export function WithMoveTip({move, children}: {move: MoveOption; children: ReactNode}) {
   const {triggerProps, ...tip} = useTooltip();
   return (

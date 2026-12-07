@@ -30,15 +30,11 @@ export interface BattleRunResult {
   /** Full omniscient protocol log (empty unless keepLog). */
   log: string[];
   ms: number;
-  /** Pokémon left standing at the end. */
   remaining: {p1: number; p2: number};
   species: {p1: string[]; p2: string[]};
 }
 
-/**
- * Runs a full battle between two controllers synchronously by driving the
- * sim's Battle object directly. Works in Node and in a Web Worker.
- */
+/** Drives the sim's Battle object directly, so it runs synchronously in Node and in a Web Worker. */
 export function runBattle(opts: BattleRunOptions): BattleRunResult {
   const start = performance.now();
   const battleSeed = (opts.battleSeed ?? PRNG.generateSeed()) as PRNGSeed;
@@ -88,5 +84,4 @@ export function runBattle(opts: BattleRunOptions): BattleRunResult {
   };
 }
 
-/** Random bot vs random bot (used by scripts/bot-vs-bot.ts). */
 export const runBotBattle = (opts: Omit<BattleRunOptions, 'p1' | 'p2'>) => runBattle(opts);

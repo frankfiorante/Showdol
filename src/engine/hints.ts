@@ -1,8 +1,4 @@
-/**
- * Public, pre-reveal facts about a Random Battle species (possible abilities,
- * Speed spread), used for the opponent's tooltip. Nothing here comes from the
- * actual hidden set.
- */
+// Public, pre-reveal facts for the opponent's tooltip: nothing here comes from the actual hidden set.
 import {Dex, toID} from '@pkmn/sim';
 import hints from '@/data/randbats-hints.json';
 
@@ -10,7 +6,6 @@ type SpeedSpread = 'normal' | 'slow' | 'both';
 interface Hint { abilities: string[]; spe: SpeedSpread }
 const table = hints as Record<string, Hint>;
 
-/** Looks up a species, falling back from battle-only and cosmetic forms to the set's species. */
 export function hintFor(speciesName: string): Hint | undefined {
   const species = Dex.species.get(speciesName);
   const battleOnly = Array.isArray(species.battleOnly) ? species.battleOnly[0] : species.battleOnly;
@@ -20,15 +15,12 @@ export function hintFor(speciesName: string): Hint | undefined {
   return undefined;
 }
 
-/** Gen 9 stat formula with no nature (Random Battle sets have none). */
+/** Random Battle sets have no nature. */
 function stat(base: number, level: number, iv: number, ev: number) {
   return Math.floor(((2 * base + iv + Math.floor(ev / 4)) * level) / 100) + 5;
 }
 
-/**
- * Speed range before items, abilities and other modifiers: Random Battle
- * sets use 85 EVs / 31 IVs, or 0 / 0 on Trick Room and Gyro Ball sets.
- */
+/** Before modifiers. Random Battle sets use 85 EVs / 31 IVs, or 0 / 0 on Trick Room and Gyro Ball sets. */
 export function speedRange(speciesName: string, level: number): [number, number] {
   const base = Dex.species.get(speciesName).baseStats.spe;
   const fast = stat(base, level, 31, 85);

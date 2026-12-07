@@ -1,4 +1,3 @@
-/** The thin yellow bolt that divides your side (above) from the AI's (below). */
 export function Bolt({top, bottom = 'transparent'}: {top: string; bottom?: string}) {
   return (
     <svg className="bolt" viewBox="0 0 358 40" preserveAspectRatio="none" style={{background: bottom}} aria-hidden focusable="false">

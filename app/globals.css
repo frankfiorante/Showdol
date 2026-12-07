@@ -1,8 +1,5 @@
-/*
- * "Versus": your side is blue, the AI's is red, a thin yellow bolt divides them,
- * and each screen has one yellow action. Sizes default to a small phone (Safari on
- * an iPhone 7 shows 375×548) and open up when there's room.
- */
+/* "Versus": your side is blue, the AI's red, a yellow bolt between them, and one yellow action per screen. */
+/* Sizes default to Safari on an iPhone 7 (375×548), the smallest target, and open up when there's room. */
 :root {
   --bg: #f7f4ee; --surface: #ffffff; --fg: #1d1d22; --muted: #5f5e68;
   --border: #ddd8ce; --control: #cfc9bd; --track: #e7e4dd; --disabled: #e9e5dc; --segment: #ebe6dc;
@@ -46,7 +43,6 @@ a { color: var(--link); }
 .row { display: flex; gap: 8px; flex-wrap: wrap; }
 pre { overflow-x: auto; font-size: 12px; margin: 0; white-space: pre-wrap; word-break: break-word; }
 
-/* ---------- Buttons ---------- */
 button {
   font: inherit; font-weight: 700; min-height: 44px; padding: 0 16px; border-radius: 12px;
   border: 1.5px solid var(--control); background: var(--surface); color: var(--fg); cursor: pointer;
@@ -78,7 +74,6 @@ button.danger { background: var(--foe); border-color: var(--foe); color: #fff; }
 .card > :last-child { margin-bottom: 0; }
 .card-title { margin: 0 0 8px; font-size: 17px; }
 
-/* ---------- Header, footer ---------- */
 .nav { display: flex; align-items: center; gap: 4px; }
 .nav-title {
   display: inline-flex; align-items: center; gap: 8px; margin-right: auto; min-height: 44px;
@@ -99,10 +94,8 @@ button.danger { background: var(--foe); border-color: var(--foe); color: #fff; }
 .site-footer { margin-top: 28px; text-align: center; }
 .site-footer a { color: var(--muted); display: inline-block; padding: 8px 4px; }
 
-/* ---------- The bolt between the two sides ---------- */
 .bolt { display: block; width: 100%; height: 26px; flex: none; }
 
-/* ---------- Badges ---------- */
 /* Type colors arrive as custom properties (see typeVars): tint and edge, light and dark. */
 .typed { --tint: var(--t); --tint-edge: var(--te); }
 @media (prefers-color-scheme: dark) { .typed { --tint: var(--td); --tint-edge: var(--tde); } }
@@ -125,7 +118,6 @@ button.danger { background: var(--foe); border-color: var(--foe); color: #fff; }
 .status.psn { background: #ead7fb; }
 .status.tox { background: #ddbdf7; }
 
-/* ---------- Sprites ---------- */
 .sprite { display: inline-block; flex: none; image-rendering: pixelated; user-select: none; }
 .sprite.back { transform: scaleX(-1); }
 .sprite.monogram {
@@ -143,7 +135,6 @@ button.danger { background: var(--foe); border-color: var(--foe); color: #fff; }
 @keyframes sub-in { from { opacity: 0; scale: .6; } }
 .sprite.substitute:not(.enter-foe):not(.enter-me) { animation: sub-in .25s ease-out; }
 
-/* ---------- Home ---------- */
 .home { display: flex; flex-direction: column; gap: 7px; margin-top: 7px; }
 .puzzle-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .puzzle-head :is(h1, h2) { margin: 0; font-size: 22px; font-weight: 800; }
@@ -192,7 +183,6 @@ button.danger { background: var(--foe); border-color: var(--foe); color: #fff; }
   button.primary { min-height: 54px; font-size: 18px; }
 }
 
-/* ---------- Battle ---------- */
 .battle-main { max-width: 640px; padding: 0 10px 3px; }
 .battle { display: flex; flex-direction: column; gap: 6px; min-height: calc(100vh - 3px); min-height: calc(100dvh - 3px); }
 .battle > * { min-width: 0; }
@@ -220,7 +210,6 @@ button.danger { background: var(--foe); border-color: var(--foe); color: #fff; }
 .platform .sprite { position: relative; z-index: 1; }
 .stage .platform .sprite { width: 80px !important; height: 80px !important; }
 
-/* Terastallized: a glow in the Tera type's color, a crystal sheen across the sprite, a gem overhead. */
 .tera-mon { position: relative; z-index: 1; display: inline-flex; }
 .tera-mon > .sprite { filter: drop-shadow(0 0 1.5px var(--tera)) drop-shadow(0 0 7px var(--tera-glow)); }
 .tera-sheen {
@@ -338,7 +327,6 @@ button.switch .sprite { width: 36px; height: 36px; }
 .log { max-height: 320px; overflow-y: auto; font-size: 13px; }
 .log-turn { font-weight: 700; margin: 8px 0 2px; border-top: 1px solid var(--border); padding-top: 6px; }
 
-/* ---------- Result ---------- */
 .result-view { display: flex; flex-direction: column; text-align: center; }
 .result-banner { padding: 10px 12px 0; border-radius: 14px 14px 0 0; background: var(--you); color: #fff; }
 .result-banner.lost { background: var(--foe); }
@@ -375,7 +363,6 @@ button.switch .sprite { width: 36px; height: 36px; }
   .squares span { width: 40px; height: 40px; border-radius: 9px; }
 }
 
-/* ---------- Share ---------- */
 .share { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: 100%; }
 .toast {
   position: fixed; bottom: max(24px, env(safe-area-inset-bottom)); left: 50%; translate: -50% 0; white-space: nowrap; z-index: 30;
@@ -388,8 +375,6 @@ button.switch .sprite { width: 36px; height: 36px; }
 }
 textarea.code { margin: 8px 0; }
 
-/* ---------- Stats ---------- */
-/* ---------- Add to home screen (after the day's game) ---------- */
 .install { margin-top: 6px; border: 1.5px solid var(--border); border-radius: 12px; background: var(--surface); padding: 10px 6px 10px 12px; }
 .install-head { display: flex; align-items: center; gap: 10px; }
 .install-head img { flex: none; border-radius: 9px; }
@@ -428,7 +413,6 @@ textarea.code { margin: 8px 0; }
 .disclosure > div { padding: 0 14px 14px; }
 .import-label { display: block; margin-top: 12px; }
 
-/* ---------- Text pages ---------- */
 .prose { padding: 14px 0; border-top: 1px solid var(--border); scroll-margin-top: 8px; }
 .prose h2 { margin: 0 0 6px; font-size: 18px; }
 .prose p, .prose ul { margin: 0 0 8px; }
@@ -436,7 +420,6 @@ textarea.code { margin: 8px 0; }
 .prose > :last-child { margin-bottom: 0; }
 .share-example { background: var(--surface); padding: 10px 12px; border-radius: 10px; font-size: 14px; }
 
-/* ---------- Tooltips ---------- */
 .tip-trigger { display: inline-block; -webkit-touch-callout: none; user-select: none; }
 .tip-trigger[role="button"] { cursor: help; border-radius: 9px; }
 .switches > .tip-trigger { display: block; min-width: 0; }
@@ -469,7 +452,6 @@ textarea.code { margin: 8px 0; }
 .tip-moves li { display: flex; align-items: center; gap: 6px; }
 .tip-moves .pp { margin-left: auto; padding-left: 10px; font-variant-numeric: tabular-nums; }
 
-/* ---------- Taller and wider screens ---------- */
 @media (min-height: 720px) {
   .battle { gap: 10px; }
   .stage { padding: 10px; }
@@ -518,8 +500,7 @@ textarea.code { margin: 8px 0; }
   .hpbar > div, .disclosure summary::after { transition: none; }
 }
 
-/* ---------- Battle conditions ---------- */
-/* Badges: --c is the condition's color, --c-bg / --c-line translucent versions of it. */
+/* --c is the condition's color; --c-bg and --c-line are translucent versions of it. */
 .cond {
   display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 6px; border-radius: 999px;
   font-size: 11px; font-weight: 600; line-height: 16px; white-space: nowrap;
@@ -536,7 +517,6 @@ textarea.code { margin: 8px 0; }
 .cond-tip-head { display: flex; align-items: center; gap: 6px; }
 .cond-tip-head .cond-icon { color: var(--c); }
 
-/* Stage effects: weather, terrain and rooms behind the Pokémon and info boxes. */
 .fx { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; border-radius: inherit; }
 .fx-layer { position: absolute; inset: 0; }
 .fx-layer::before, .fx-layer::after { content: ''; position: absolute; }
@@ -603,7 +583,6 @@ textarea.code { margin: 8px 0; }
 }
 .fx-hail::before { animation-duration: .9s; }
 
-/* Terrain tints the ground and the platforms the Pokémon stand on. */
 .fx-electricterrain { background: linear-gradient(transparent 35%, rgba(234, 179, 8, .3)); animation: fx-flicker 3s linear infinite; }
 .fx-grassyterrain { background: linear-gradient(transparent 35%, rgba(34, 197, 94, .32)); }
 .fx-psychicterrain { background: linear-gradient(transparent 35%, rgba(217, 70, 239, .26)); animation: fx-pulse 3.5s ease-in-out infinite; }
@@ -617,7 +596,6 @@ textarea.code { margin: 8px 0; }
 .stage[data-terrain="psychicterrain"] .platform::before { background: rgba(217, 70, 239, .42); }
 .stage[data-terrain="mistyterrain"] .platform::before { background: rgba(244, 114, 182, .42); }
 
-/* Rooms: Trick Room is a purple grid with a glowing edge. */
 .fx-trickroom {
   background:
     repeating-linear-gradient(0deg, rgba(139, 92, 246, .28) 0 1px, transparent 1px 26px),
@@ -635,7 +613,6 @@ textarea.code { margin: 8px 0; }
 }
 .fx-gravity { background: linear-gradient(rgba(49, 46, 129, .32), transparent 55%); }
 
-/* On each platform: hazards on the ground, screens in front of the Pokémon. */
 .ground-hazards {
   position: absolute; left: 4%; right: 4%; bottom: 3px; z-index: 2; pointer-events: none;
   display: flex; justify-content: center; align-items: flex-end; gap: 3px;

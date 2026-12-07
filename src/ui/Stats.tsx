@@ -36,7 +36,6 @@ export function Stats() {
 function StatsBody({save, today}: {save: SaveData; today: string}) {
   const s = computeStats(save, today);
   const todays = save.games[today];
-  // Today's row is highlighted once today's game is finished.
   const todayRow = !todays || todays.status === 'in_progress' ? null : todays.status === 'won' ? Math.max(1, pokemonLeft(todays) ?? 1) : 0;
 
   const rows = [6, 5, 4, 3, 2, 1].map(left => ({key: left, label: `${left} left`, count: s.winsByLeft[left]}));
@@ -90,7 +89,6 @@ function StatsBody({save, today}: {save: SaveData; today: string}) {
   );
 }
 
-/** Export/import codes for moving stats to another device. */
 function Transfer({save, onImported}: {save: SaveData; onImported: (s: SaveData) => void}) {
   const [code, setCode] = useState('');
   const [input, setInput] = useState('');

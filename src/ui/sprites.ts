@@ -17,7 +17,6 @@ function loadIndex(): Promise<SpriteIndex> {
 /** Same normalization as the sim's toID. */
 export const toID = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '');
 
-/** The sprite index, or null while it loads. Shared across components. */
 export function useSpriteIndex(): SpriteIndex | null {
   const [index, setIndex] = useState<SpriteIndex | null>(null);
   useEffect(() => {

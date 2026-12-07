@@ -1,8 +1,3 @@
-/**
- * A bot that picks a uniformly random legal choice from a sim request.
- * Used for spikes, the AI test harness, and as a fallback.
- */
-
 /** Minimal slice of the sim's ChoiceRequest that the bot reads. */
 export interface BotRequest {
   wait?: boolean;

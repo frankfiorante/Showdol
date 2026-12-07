@@ -2,11 +2,8 @@
 
 import {useEffect} from 'react';
 
-/**
- * Handshake with Discord when Showdol runs as a Discord Activity (/showdol in a server).
- * Discord serves the site at <app id>.discordsays.com and adds frame_id to the first URL;
- * anywhere else this does nothing, and the SDK is only downloaded inside Discord.
- */
+// Discord serves the site at <app id>.discordsays.com and adds frame_id to the first URL; anywhere else this
+// does nothing, and the SDK is only downloaded inside Discord.
 export function DiscordActivity() {
   useEffect(() => {
     const {hostname, search} = window.location;

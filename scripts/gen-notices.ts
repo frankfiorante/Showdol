@@ -1,15 +1,5 @@
-/**
- * Writes public/third-party-licenses.txt: the license notices for third-party
- * code that ships to the browser. MIT and Apache-2.0 require these to go with
- * every copy, and minified bundles strip them, so the site serves this file
- * and links it from /credits.
- *
- *   pnpm notices:gen
- *
- * Rerun after upgrading or adding a package the browser uses. To see what
- * ships, build once with `productionBrowserSourceMaps: true` in next.config.ts
- * and list the node_modules paths in the .map files' `sources`.
- */
+// MIT and Apache-2.0 require their notices to go with every copy, and minified bundles strip them,
+// so the site serves them in one file linked from /credits.
 import {execFileSync} from 'node:child_process';
 import {existsSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -17,7 +7,6 @@ import {join} from 'node:path';
 const root = join(import.meta.dirname, '..');
 const outFile = join(root, 'public', 'third-party-licenses.txt');
 
-/** Installed path and version of every production package, from pnpm. */
 const installed = new Map<string, {path: string; version: string}>();
 const listing = JSON.parse(execFileSync('pnpm', ['licenses', 'list', '--prod', '--json'], {cwd: root, encoding: 'utf8'})) as
   Record<string, {name: string; versions: string[]; paths: string[]}[]>;
@@ -31,7 +20,6 @@ const pkg = (name: string) => {
 };
 const withVersion = (name: string) => `${name}@${pkg(name).version}`;
 
-/** The package's own license file, or the upstream repo's when the package doesn't include one. */
 function licenseOf(name: string, fallback?: string) {
   for (const f of ['LICENSE', 'LICENSE.md', 'license.md', 'LICENSE.txt', 'LICENCE.md']) {
     const file = join(pkg(name).path, f);

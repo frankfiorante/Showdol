@@ -1,11 +1,8 @@
 import {Battle, Dex} from '@pkmn/sim';
 import {FORMAT, type PlayerSetInfo} from './puzzle';
 
-/**
- * The player's team exactly as the battle will start it: loads the packed
- * team into a sim battle and reads back stats, HP, PP and display names.
- * Used at build time so the home screen can show sets without the sim.
- */
+// Run at build time so the home screen can show the player's sets (stats, HP, PP, display names) without
+// loading the sim.
 export function playerSetInfo(packedTeam: string): PlayerSetInfo[] {
   const battle = new Battle({formatid: FORMAT as never, seed: 'sodium,00000000000000000000000000000000'});
   battle.setPlayer('p1', {name: 'Player', team: packedTeam});

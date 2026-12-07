@@ -1,10 +1,3 @@
-/**
- * Runs random-move bot vs random-move bot battles on a puzzle in Node.
- *
- *   pnpm spike:bots                     # today's puzzle, 1 battle, prints the log
- *   pnpm spike:bots --date 2026-12-01 --n 200
- *   pnpm spike:bots --replay            # also checks seed + input log replays identically
- */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,7 +23,7 @@ const results = Array.from({ length: n }, () => runBotBattle({ p1Team: puzzle.pl
 
 if (n === 1) {
   const r = results[0];
-  // Print the public log, skipping the |split| secret lines and noise.
+  // A |split| line is followed by the secret exact-HP copy of the next line; keep only the public one.
   const lines = r.log.filter((l, i, all) => !l.startsWith('|split|') && !all[i - 1]?.startsWith('|split|'));
   console.log(lines.filter(l => l && !l.startsWith('|t:|')).join('\n'));
   console.log();
@@ -47,7 +40,6 @@ console.log(`turns avg ${avg(turns).toFixed(1)} (min ${Math.min(...turns)}, max 
 console.log(`ms first ${ms[0].toFixed(0)}, avg rest ${n > 1 ? avg(ms.slice(1)).toFixed(1) : '-'}`);
 
 if (process.argv.includes('--replay')) {
-  // Resume spike: rebuild the battle from seed + input log and compare logs.
   let ok = 0;
   for (const r of results) {
     const b = new Battle({ formatid: FORMAT as never, seed: r.battleSeed as PRNGSeed });

@@ -1,10 +1,5 @@
-/**
- * Heuristic AI: scores every legal option and picks the best, with a small
- * seeded chance of taking the runner-up. Works for either side.
- *
- * It sees the whole battle (including the player's full team), per docs/plan.md.
- * Scores are in rough "points": ~100 for an attack that does a full HP bar.
- */
+// Sees the whole battle, including the player's full team (docs/plan.md).
+// Scores are rough points: ~100 for an attack that does a full HP bar.
 import type {Battle, Move, Pokemon, PRNG, Side} from '@pkmn/sim';
 import type {BotRequest} from '@/engine/random-bot';
 import type {Opponent} from '@/engine/opponent';
@@ -105,11 +100,8 @@ function pick(options: Option[], rng: PRNG, w: AIWeights): string | undefined {
 
 const fainted = (cond: string) => cond.endsWith(' fnt');
 
-/**
- * The foe's active Pokémon as it looks from across the field. A Zoroark under Illusion is judged
- * as the Pokémon it's disguised as (species, types, ability, item, stats), with what shows on the
- * field taken from the Zoroark: HP percentage, status, boosts, volatiles and Tera.
- */
+// A Zoroark under Illusion is judged as its disguise (species, types, ability, item, stats), with what shows
+// on the field taken from the Zoroark itself: HP percentage, status, boosts, volatiles and Tera.
 function asSeen(p: Pokemon): Pokemon {
   const shown = p.illusion;
   if (!shown) return p;
@@ -145,7 +137,6 @@ class Evaluator {
     return p.hp / p.maxhp;
   }
 
-  /** Best expected damage the attacker's moves do to the defender. */
   private best(attacker: Pokemon, defender: Pokemon, opts: {attackerTera?: boolean; defenderTera?: boolean} = {}) {
     let best: DamageEstimate & {priority: number} = {exp: 0, pKO: 0, priority: 0};
     // An active Pokémon's flags are current (Disable, Choice lock, Taunt...); a benched one's are stale.
@@ -282,7 +273,6 @@ class Evaluator {
       if (move.mindBlownRecoil || move.id === 'steelbeam') score -= 30;
       if (SELF_DESTRUCT.has(move.id)) score = e.pKO > 0.5 && this.hpFrac(self) < 0.4 ? score : score - 80;
       if (PIVOTS.has(move.id)) score += 5;
-      // Moves that only work in some situations.
       if ((move.id === 'fakeout' || move.id === 'firstimpression') && self.activeTurns > 0) return {score: -50, pKO: 0};
       if (move.flags.futuremove && this.foe.slotConditions[target.position]?.futuremove) return {score: -50, pKO: 0};
       if (move.id === 'suckerpunch' || move.id === 'thunderclap') score *= 0.6; // fails if the target doesn't attack
@@ -322,7 +312,6 @@ class Evaluator {
 
     if (this.statusFails(move)) return -50;
 
-    // Inflicting a major status.
     if (move.status && move.target !== 'self') {
       if (move.status === 'slp' && this.sleepClauseBlocks()) return -50;
       if (target.status || target.volatiles.substitute || !this.canStatus(target, move.status, move)) return -20;
@@ -341,7 +330,6 @@ class Evaluator {
       return target.status || target.volatiles.yawn ? -20 : 35 * doomed;
     }
 
-    // Entry hazards.
     if (HAZARDS[move.id]) {
       const cond = this.foe.sideConditions[move.id];
       if (cond && (cond.layers ?? 1) >= HAZARDS[move.id]) return -20;
@@ -371,7 +359,6 @@ class Evaluator {
     if (move.id === 'swallow' && !self.volatiles.stockpile) return -50;
     if (move.id === 'wish') return this.me.slotConditions[self.position].wish ? -30 : hp < 0.6 ? 35 : 10;
 
-    // Healing.
     if (move.heal || move.flags.heal || ['rest', 'strengthsap', 'synthesis', 'morningsun', 'moonlight', 'shoreup'].includes(move.id)) {
       if (hp > 0.75) return -10;
       const missing = 1 - hp;
@@ -379,7 +366,6 @@ class Evaluator {
       return score > 0 ? score * doomed : score;
     }
 
-    // Stat boosts for ourselves.
     const boosts = move.boosts && (move.target === 'self' || move.target === 'adjacentAllyOrSelf') ? move.boosts : move.self?.boosts;
     if (boosts && Object.values(boosts).some(v => (v ?? 0) > 0)) {
       const already = Math.max(...Object.entries(boosts).map(([k, v]) => ((v ?? 0) > 0 ? self.boosts[k as 'atk'] : -6)));
@@ -433,10 +419,8 @@ class Evaluator {
     return ABSORB[ability.id] === move.type;
   }
 
-  /**
-   * True if Sleep Clause Mod would stop us putting the foe to sleep: one of their Pokémon is
-   * already asleep from something other than its own side (Rest doesn't count). Mirrors the sim.
-   */
+  // Sleep Clause Mod blocks it when one of their Pokémon is already asleep from something other than its own
+  // side (Rest doesn't count). Mirrors the sim.
   private sleepClauseBlocks() {
     if (!this.battle.ruleTable.has('sleepclausemod')) return false;
     return this.foe.pokemon.some(p => p.hp && p.status === 'slp' && !p.statusState.source?.isAlly(p));

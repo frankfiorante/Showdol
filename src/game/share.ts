@@ -8,18 +8,6 @@ export type ShareableResult = Pick<GameRecord, 'puzzleNumber' | 'turns' | 'myFai
 
 const turnsText = (n?: number) => (n === undefined ? '' : ` in ${n} ${n === 1 ? 'turn' : 'turns'}`);
 
-/**
- * The spoiler-free share text:
- *
- *   Showdol #12 · W · Beat par ⭐
- *   You: 5 Pokémon remaining, 22 turns
- *   Par: 3 Pokémon remaining, 30 turns
- *   🟩🟩⬛🟩🟩🟩
- *   https://showdol.com
- *
- * A loss keeps its headline (`L in 31 turns (AI had 2 Pokémon remaining)`) and still
- * shows par. Without a par (older puzzle files) a win reads `W in 23 turns`.
- */
 export function shareText(r: ShareableResult): string {
   const left = pokemonLeft(r);
   const mine = left !== undefined && r.turns !== undefined ? {left, turns: r.turns} : undefined;

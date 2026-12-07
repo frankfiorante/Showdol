@@ -30,7 +30,6 @@ function useNow() {
   return now;
 }
 
-/** Fetches a date's puzzle file, cached per date. */
 function usePuzzle(date: string | null) {
   const [cache, setCache] = useState<Record<string, PuzzleFile | Error>>({});
   useEffect(() => {
@@ -46,7 +45,6 @@ function usePuzzle(date: string | null) {
 export function Home() {
   const now = useNow();
   const [save, setSave] = useState<SaveData | null>(null);
-  /** Date of the game open in the battle screen, if any. */
   const [openDate, setOpenDate] = useState<string | null>(null);
   /** Battle seed of the rematch open in the battle screen, if it's a rematch rather than the daily game. */
   const [openRematch, setOpenRematch] = useState<string | null>(null);
@@ -72,7 +70,6 @@ export function Home() {
   const puzzleDate = openDate ?? (home && home.kind !== 'before-launch' ? home.date : null);
   const puzzle = usePuzzle(puzzleDate);
   const loadedPuzzle = puzzle instanceof Error ? null : puzzle;
-  /** Par for a date, if its puzzle file is the one loaded. */
   const parFor = (date: string) => (loadedPuzzle?.date === date ? loadedPuzzle.par : undefined);
 
   const onStep = useCallback(
@@ -137,7 +134,6 @@ export function Home() {
     battle.start({teams: p, battleSeed: rec.battleSeed, aiSeed: rec.aiSeed, inputLog: rec.inputLog});
   }
 
-  /** Starts a new rematch of a lost daily game, or resumes the one in progress. */
   function rematch(p: PuzzleFile, date: string) {
     const latest = loadSave();
     const rec = latest.games[date];
@@ -288,7 +284,6 @@ export function Home() {
   );
 }
 
-/** After a loss: start, resume or report on today's rematch. None of it changes the result above it. */
 function RematchAction({rec, loading, disabled, onClick}: {rec: GameRecord; loading: boolean; disabled: boolean; onClick: () => void}) {
   const r = rec.rematch;
   if (rec.status !== 'lost') return null;
@@ -308,11 +303,8 @@ function RematchAction({rec, loading, disabled, onClick}: {rec: GameRecord; load
   );
 }
 
-/**
- * What Showdol is, for screen readers and search engines (it's in the
- * prerendered HTML; the rest of the page waits for the browser). The matchup
- * says it visually.
- */
+// For screen readers and search engines: it's in the prerendered HTML, while the rest of the page waits for
+// the browser. The matchup says it visually.
 function Intro() {
   return (
     <div className="sr-only">
@@ -351,7 +343,6 @@ function HomeCard({home, puzzle, puzzleError, loading, countdown, firstTime, new
   countdown: string;
   onPlay: (p: PuzzleFile, date: string) => void;
   onResume: (p: PuzzleFile, date: string, rec: GameRecord) => void;
-  /** Starts a rematch, or resumes the one in progress. */
   onRematch: (p: PuzzleFile, date: string) => void;
   /** Offer "add to home screen" after the day's game (it still hides where that isn't possible). */
   showInstall: boolean;

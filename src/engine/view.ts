@@ -1,7 +1,4 @@
-/**
- * Plain, serializable battle state sent from the worker to the UI.
- * Built only from what the player is allowed to know.
- */
+// Built only from what the player is allowed to know.
 
 export interface PokemonView {
   /** Index in the original team order (0-5). Only set for the player's side. */
@@ -17,9 +14,7 @@ export interface PokemonView {
   fainted: boolean;
   active: boolean;
   boosts: Record<string, number>;
-  /** Volatile conditions worth showing (confusion, substitute, leech seed, ...). */
   volatiles: ConditionView[];
-  /** The item it holds now. */
   item?: string;
   /** An item it held and lost, with how: "Life Orb (knocked off)". Only when it holds nothing now. */
   lostItem?: string;
@@ -52,10 +47,7 @@ export interface SpeedEstimate {
   modifiedMax?: number;
   /** Known modifiers, e.g. "Transformed", "+1", "Paralysis", "Choice Scarf", "Tailwind", "Swift Swim". */
   modifiers: string[];
-  /**
-   * While its ability is unknown: the top Speed if it has one of these abilities, which the
-   * field would turn on now (Swift Swim in rain, Chlorophyll in sun...).
-   */
+  /** While its ability is unknown: top Speed with one of these abilities, which the field would turn on now. */
   ifAbility?: {max: number; abilities: string[]};
 }
 
@@ -67,18 +59,14 @@ export interface MoveOption {
   type: string;
   category: 'Physical' | 'Special' | 'Status';
   basePower: number;
-  /**
-   * The power right now when something changes it (weather, terrain, the user's ability and item,
-   * HP- or status-based moves), with what did. 0 when it would fail (Fire in heavy rain).
-   */
+  // Only when something changes it (weather, terrain, the user's ability and item, HP- or status-based
+  // moves), with what did. 0 when it would fail (Fire in heavy rain).
   power?: {value: number; modifiers: string[]};
   accuracy: number | true;
   pp: number;
   maxpp: number;
   disabled: boolean;
-  /** Move priority (0 for most moves). */
   priority: number;
-  /** What the move does, from the sim's text data. */
   desc: string;
   /** Showdown-style flag notes, e.g. "Contact", "Sound", "Not blocked by Protect". */
   flags: string[];
@@ -127,11 +115,8 @@ export interface ConditionView {
   name: string;
   /** Spikes and Toxic Spikes layers. */
   layers?: number;
-  /**
-   * Turns left counting this one, from public info: min and max differ when
-   * an unseen item (Light Clay, Damp Rock, ...) could extend it. Absent when
-   * it lasts until removed.
-   */
+  // Turns left counting this one. Min and max differ when an unseen item (Light Clay, Damp Rock, ...) could
+  // extend it. Absent when it lasts until removed.
   turns?: {min: number; max: number};
 }
 

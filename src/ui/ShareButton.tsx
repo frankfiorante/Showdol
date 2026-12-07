@@ -2,11 +2,6 @@
 
 import {useEffect, useRef, useState} from 'react';
 
-/**
- * Shares text with the phone's share sheet on touch devices (Web Share API),
- * otherwise copies it to the clipboard with a "Copied" toast. If neither is
- * available, shows the text selected so it can be copied by hand.
- */
 export function ShareButton({text, className = 'primary wide'}: {text: string; className?: string}) {
   const [toast, setToast] = useState<string | null>(null);
   const [manual, setManual] = useState(false);

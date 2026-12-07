@@ -1,16 +1,3 @@
-/**
- * Downloads the Gen 5-style sprites for every Pokémon Gen 9 Random Battle can
- * roll (plus the other forms they can appear in or change into) and writes an index so
- * the UI can find a sprite by species name. Also fetches the Substitute doll. Files are committed; this only
- * needs rerunning when the randoms package adds species.
- *
- *   pnpm sprites:fetch --dry-run   # list what would be fetched
- *   pnpm sprites:fetch             # download missing files
- *
- * Source: Pokémon Showdown's sprite server (Gen 5 sprites, and Smogon Sprite
- * Project sprites for later Pokémon). Images © Nintendo / Creatures Inc. /
- * GAME FREAK Inc. / The Pokémon Company; see the credits page.
- */
 import {existsSync, mkdirSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {Dex, toID, type Species} from '@pkmn/sim';
@@ -24,7 +11,6 @@ const dryRun = process.argv.includes('--dry-run');
 
 const generator = TeamGenerators.getTeamGenerator(FORMAT) as unknown as {randomSets: Record<string, unknown>};
 
-/** Every species name that can appear in battle, mapped to its sprite id. */
 const index = new Map<string, string>();
 const add = (s: Species) => {
   if (!s.exists) return;
@@ -78,7 +64,6 @@ await Promise.all(Array.from({length: 4}, async () => {
   for (let id = queue.shift(); id; id = queue.shift()) await fetchOne(id);
 }));
 
-// The Substitute doll, shown in place of a Pokémon while its Substitute is up.
 const subFile = join(outDir, '..', 'substitute.png');
 if (!existsSync(subFile)) {
   const res = await fetch(`${SUB_SOURCE}/substitute.png`, {headers: {'User-Agent': 'showdol-build (non-commercial fan project)'}});

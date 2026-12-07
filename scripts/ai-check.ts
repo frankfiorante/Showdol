@@ -1,13 +1,3 @@
-/**
- * Offline AI harness.
- *
- *   pnpm ai:check random --n 200          # AI vs random-move bot, both sides
- *   pnpm ai:check mirror --days 30 --n 60 # AI vs AI on each day's matchup
- *   pnpm ai:check duel --weights '{"ko":80}' --n 400
- *                                          # variant weights vs default, both sides, paired seeds
- *
- * Options: --from YYYY-MM-DD (default: first puzzle), --jobs K (default: cores - 1)
- */
 import {readFileSync, readdirSync} from 'node:fs';
 import {availableParallelism} from 'node:os';
 import {join} from 'node:path';
@@ -35,7 +25,6 @@ const puzzles: PuzzleFile[] = files.slice(fromIdx, fromIdx + days).map(f => JSON
 const shard = myShard();
 const mine = <T>(xs: T[]) => (shard ? xs.filter((_, i) => i % shard.k === shard.i) : xs);
 
-/** Times every decision an opponent makes. */
 function timed(o: Opponent, times: number[]): Opponent {
   return {choose: (req, battle, rng) => {
     const t = performance.now();

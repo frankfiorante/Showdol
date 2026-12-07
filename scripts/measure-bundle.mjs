@@ -1,7 +1,3 @@
-/**
- * Reports JS sizes in the static export: what index.html loads up front vs
- * what loads lazily (the battle worker). Run after `pnpm build`.
- */
 import {readFileSync, readdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {brotliCompressSync, gzipSync} from 'node:zlib';

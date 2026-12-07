@@ -9,17 +9,12 @@ import {Footer, Nav} from '@/ui/Nav';
 import {ResultView} from '@/ui/ResultView';
 import {randomSeed, useBattle} from '@/ui/useBattle';
 
-/**
- * Practice: random teams on both sides, made in the browser for every game.
- * One game is saved at a time (src/game/practice.ts), apart from the daily save.
- */
 export function Practice() {
   /** undefined while loading; null when there's no saved practice game. */
   const [rec, setRec] = useState<PracticeRecord | null | undefined>(undefined);
   /** Mirrors `rec` synchronously, so a step that lands right after a new game saves to it. */
   const recRef = useRef<PracticeRecord | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
-  /** The battle screen (or its loading state) is showing. */
   const [open, setOpen] = useState(false);
   const [storageOk, setStorageOk] = useState(true);
 

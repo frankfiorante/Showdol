@@ -23,11 +23,11 @@ Run with `pnpm <script>`. CI runs `typecheck`, `daily:check`, `session:check`, `
 
 | Command | What it does |
 | --- | --- |
-| `pnpm gen:puzzle` | Generates and curates puzzle files into `public/puzzles/` (today by default). Takes `--from YYYY-MM-DD --days N`, plus `--battles`, `--min`, `--max` and `--rerolls` for curation. `--check` verifies every existing file still regenerates to the same teams (or only the given dates). Never changes an existing day's file unless given `--force`. Days after 2026-12-10 need `SHOWDOL_PUZZLE_SECRET` (see [Deploying](deploying.md)) |
+| `pnpm gen:puzzle` | Generates and curates puzzle files into `public/puzzles/` (today by default). Takes `--from YYYY-MM-DD --days N`, plus `--battles`, `--min`, `--max` and `--rerolls` for curation. `--check` verifies every existing file still regenerates to the same teams (or only the given dates). Never changes an existing day's file unless given `--force`. Days after 2026-12-10 need `SHOWDOL_PUZZLE_SECRET` (see [Deploying](deploying.md)). Curation plays each matchup `--battles` times AI vs AI (default 100) and rerolls the day, up to `--rerolls` times (default 8), while the player's side wins outside `--min`..`--max` (default 0.2..0.8); if none fit, the most balanced attempt is kept. Uses all CPU cores; `--jobs K` limits it |
 | `pnpm puzzles:upload` | Uploads days in `public/puzzles/` that aren't in the `PUZZLES` KV namespace yet. Never overwrites a day already there |
 | `pnpm puzzles:pull` | Downloads days from KV that are missing from `public/puzzles/` |
-| `pnpm ai:check random\|mirror\|duel` | AI harness: AI vs random bot (both sides), AI vs AI on each day's matchup, or variant weights (`--weights '{"setup":60}'`) vs the defaults with paired seeds |
-| `pnpm ai:watch YYYY-MM-DD` | Prints a compact log of one AI-vs-AI battle on that day's matchup |
+| `pnpm ai:check random\|mirror\|duel` | AI harness: AI vs random bot (both sides), AI vs AI on each day's matchup, or variant weights (`--weights '{"setup":60}'`) vs the defaults with paired seeds. Takes `--n`, `--days`, `--from YYYY-MM-DD` and `--jobs K` |
+| `pnpm ai:watch YYYY-MM-DD [seedLabel]` | Prints a compact log of one AI-vs-AI battle on that day's matchup |
 | `pnpm spike:bots` | Random bot vs random bot on a puzzle, in Node. Takes `--date`, `--n` and `--replay` |
 
 ## Generated assets
@@ -37,5 +37,5 @@ Run with `pnpm <script>`. CI runs `typecheck`, `daily:check`, `session:check`, `
 | `pnpm sprites:fetch` | Downloads any missing sprites for species Gen 9 Random Battle can roll into `public/sprites/gen5/` and rewrites the index (`--dry-run` lists them) |
 | `pnpm hints:gen` | Rewrites `src/data/randbats-hints.json`: each species' possible abilities and Speed spread, for the opponent tooltip. Rerun after upgrading `@pkmn/randoms` |
 | `pnpm icons:gen` | Renders the logo and link preview from `brand/mark.svg` and `brand/og.svg` into the favicon, Apple touch icon, home-screen icons and `app/opengraph-image.png` |
-| `pnpm notices:gen` | Rewrites `public/third-party-licenses.txt`, the license notices for third-party code that ships to the browser (linked from `/credits`). Rerun after upgrading or adding a package the browser uses |
+| `pnpm notices:gen` | Rewrites `public/third-party-licenses.txt`, the license notices for third-party code that ships to the browser (linked from `/credits`). Rerun after upgrading or adding a package the browser uses. To see what ships, build once with `productionBrowserSourceMaps: true` in `next.config.ts` and list the `node_modules` paths in the `.map` files' `sources` |
 | `pnpm spike:size` | JS bundle sizes after a build: what loads up front and what loads on demand |

@@ -33,7 +33,6 @@ function luminance(hex: string) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-/** Background and readable text color for a type's badge (falls back to gray). */
 export function typeStyle(type: string) {
   const background = TYPE_COLORS[type] ?? '#71717a';
   const color = textOn(background);
@@ -56,10 +55,7 @@ export function mix(hex: string, base: string, amount: number) {
     .join('');
 }
 
-/**
- * A type's pale fill and edge, for light and dark, as custom properties. Pair
- * with the `typed` class, which picks the set. (No color-mix: iOS 15 lacks it.)
- */
+/** Pair with the `typed` class, which picks light or dark. (No color-mix: iOS 15 lacks it.) */
 export function typeVars(type: string): Record<`--${string}`, string> {
   const color = TYPE_COLORS[type] ?? '#71717a';
   return {
@@ -70,7 +66,6 @@ export function typeVars(type: string): Record<`--${string}`, string> {
   };
 }
 
-/** Par in the short form the screens use: "5 left in 24 turns". */
 export function shortPar(p: {left: number; turns: number}) {
   return `${p.left} left in ${p.turns} ${p.turns === 1 ? 'turn' : 'turns'}`;
 }

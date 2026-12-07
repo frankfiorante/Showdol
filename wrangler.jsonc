@@ -1,7 +1,5 @@
-// Cloudflare Workers config. The site is a static export: Cloudflare serves the
-// files in out/ directly. The Worker code (src/cloudflare/worker.ts) only answers
-// Discord's /showdol command and serves daily puzzles from KV. Deployed by
-// .github/workflows/deploy.yml after tests pass on main.
+// The site is a static export served straight from out/. The Worker (src/cloudflare/worker.ts) only answers
+// Discord's /showdol command and serves puzzles from KV. Deployed by .github/workflows/deploy.yml.
 {
   "name": "showdol",
   "compatibility_date": "2026-11-25",

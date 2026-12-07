@@ -6,20 +6,15 @@ export interface MoveTyping {
 }
 
 export interface MoveTypingOptions {
-  /** Preview the move as if `pokemon` Terastallized this turn. */
   asTera?: boolean;
-  /** Leave the ability out, for a foe whose ability the player doesn't know yet. */
+  /** For a foe whose ability the player doesn't know yet. */
   ignoreAbility?: boolean;
 }
 
 const STAT_CATEGORY = new Set(['terablast', 'photongeyser']);
 
-/**
- * A move's type as the sim would use it right now: Tera Blast, Revelation Dance,
- * Weather Ball, Terrain Pulse, Judgment, -ate abilities, Electrify and the rest.
- * Runs only the sim's ModifyType handlers (plus a vetted few ModifyMove ones), which
- * read state but never change it or touch the PRNG, so this is safe between turns.
- */
+// Runs only the sim's ModifyType handlers (plus a vetted few ModifyMove ones), which read state but never
+// change it or touch the PRNG, so this is safe between turns.
 export function moveTyping(battle: Battle, pokemon: Pokemon, moveId: string, opts: MoveTypingOptions = {}): MoveTyping {
   const {terastallized, species, ability} = pokemon;
   if (opts.asTera) {

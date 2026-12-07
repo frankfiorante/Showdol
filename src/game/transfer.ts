@@ -1,7 +1,3 @@
-/**
- * Moving stats between devices without a backend: the save JSON, compressed
- * (deflate) and base64url-encoded behind a short prefix.
- */
 import {classifySave, parseSave, type BattleRecord, type GameRecord, type SaveData} from '@/game/storage';
 
 const PREFIX = 'SHOWDOL1-';
@@ -70,11 +66,8 @@ export interface MergeResult {
   replaced: number;
 }
 
-/**
- * Adds imported games to this device's. When both have the same day, a
- * finished game beats an unfinished one; if both are finished, the one that
- * finished first is kept (it was the real result). Settings stay this device's.
- */
+// On the same day, a finished game beats an unfinished one; if both finished, the one that finished first
+// is kept (it was the real result). Settings stay this device's.
 export function mergeSaves(current: SaveData, incoming: SaveData): MergeResult {
   const games = {...current.games};
   let added = 0, replaced = 0;

@@ -17,17 +17,11 @@ interface Props {
   fainted?: boolean;
   /** Slide in once when mounted (the caller keys it by Pokémon, so a switch-in remounts it). */
   enter?: 'foe' | 'me';
-  /** Tera type once Terastallized: a crystal sheen, a glow and a Tera gem over its head. */
   tera?: string;
-  /** Show the Substitute doll in its place while its Substitute is up. */
   substitute?: boolean;
   className?: string;
 }
 
-/**
- * A Pokémon sprite, or a monogram card when there's no sprite for it.
- * A form change (Cramorant-Gulping, Mimikyu-Busted) swaps the image in place.
- */
 export function Sprite({species, size = 96, back, type, hp, fainted, enter, tera, substitute, className = ''}: Props) {
   const index = useSpriteIndex();
   // Per URL, so a form change with a working sprite recovers from an earlier broken one.
@@ -93,7 +87,6 @@ export function Sprite({species, size = 96, back, type, hp, fainted, enter, tera
   );
 }
 
-/** A faceted Tera jewel that floats over a Terastallized Pokémon's head. */
 function TeraGem({stellar}: {stellar: boolean}) {
   return (
     <svg className={`tera-gem ${stellar ? 'stellar' : ''}`} width="22" height="26" viewBox="0 0 22 26" aria-hidden>

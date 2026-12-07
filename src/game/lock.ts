@@ -1,11 +1,5 @@
-/**
- * The daily lock: which game the home screen offers right now.
- *
- * - A game belongs to the local date it started on.
- * - Yesterday's unfinished game can be finished until local midnight today,
- *   and must be finished (or forfeited) before today's puzzle unlocks.
- * - Anything unfinished from before yesterday is recorded as a loss.
- */
+// A game belongs to the local date it started on. Yesterday's unfinished game can be finished until midnight
+// and must be (or be forfeited) before today's unlocks; anything older is recorded as a loss.
 import {addDays, puzzleNumber} from './daily';
 import type {GameRecord, SaveData} from './storage';
 
@@ -15,7 +9,6 @@ export type HomeState =
   | {kind: 'done'; date: string; record: GameRecord}
   | {kind: 'before-launch'; date: string};
 
-/** Marks games abandoned past their grace day as losses. Returns a new save if anything changed. */
 export function expireAbandoned(save: SaveData, today: string, now: Date): SaveData | null {
   const yesterday = addDays(today, -1);
   let changed = false;

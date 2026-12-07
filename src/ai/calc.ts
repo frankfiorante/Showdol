@@ -1,10 +1,5 @@
-/**
- * Bridge from live sim state to @smogon/calc. Uses the calc's data-free
- * "adaptable" build with the sim's own data (via @pkmn/data).
- *
- * Everything here only *reads* the battle: no events, no PRNG calls, so
- * evaluating options can never change how the battle plays out.
- */
+// Uses the calc's data-free build with the sim's own data. Only reads the battle (no events, no PRNG calls),
+// so evaluating options can never change how it plays out.
 import {calculate, Field, Move as CalcMove, Pokemon as CalcPokemon} from '@smogon/calc/dist/adaptable';
 import type {Battle, Pokemon, Side} from '@pkmn/sim';
 import {gen9} from '@/engine/gens';
@@ -29,7 +24,6 @@ export interface DamageEstimate {
 
 const NONE: DamageEstimate = {exp: 0, pKO: 0};
 
-/** A calc Pokémon for a sim Pokémon. */
 export function toCalc(p: Pokemon, terastallizing?: boolean): CalcPokemon {
   const isTera = !!terastallizing || !!p.terastallized;
   const {atk, def, spa, spd, spe} = p.boosts;
@@ -65,7 +59,6 @@ export function fieldFor(battle: Battle, attacker: Side, defender: Side): Field 
   });
 }
 
-/** The 16 damage rolls (or a single value) as a flat list of totals. */
 function rolls(damage: number | number[] | number[][]): number[] {
   if (typeof damage === 'number') return [damage];
   if (Array.isArray(damage[0])) {
@@ -75,10 +68,6 @@ function rolls(damage: number | number[] | number[][]): number[] {
   return damage as number[];
 }
 
-/**
- * Expected damage and KO chance of `moveId` from attacker onto defender.
- * Returns zeros for status moves, immunities, and anything the calc can't handle.
- */
 export function estimate(
   battle: Battle,
   attacker: Pokemon,

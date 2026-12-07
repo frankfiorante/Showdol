@@ -2,7 +2,6 @@ import type {MetadataRoute} from 'next';
 
 export const dynamic = 'force-static';
 
-/** Name and icons for "Add to Home Screen". */
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: 'Showdol',

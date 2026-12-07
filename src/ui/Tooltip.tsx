@@ -5,12 +5,8 @@ import {createPortal} from 'react-dom';
 
 const LONG_PRESS_MS = 400;
 
-/**
- * Tooltip behavior like Showdown's: hover with a mouse, long-press on touch
- * (it stays open after lifting the finger until the next tap), and keyboard
- * focus. A long press never also triggers the element's click. Opened by
- * touch, a tap on the tooltip closes it.
- */
+// Like Showdown's: hover, long-press on touch (staying open until the next tap) or keyboard focus. A long
+// press never also triggers the element's click; opened by touch, a tap on the tooltip closes it.
 export function useTooltip({tapToggle = false}: {tapToggle?: boolean} = {}) {
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLElement | null>(null);
@@ -24,7 +20,6 @@ export function useTooltip({tapToggle = false}: {tapToggle?: boolean} = {}) {
   const cancelTimer = () => window.clearTimeout(timer.current);
   useEffect(() => cancelTimer, []);
 
-  // Close on a tap elsewhere, scrolling, or Escape.
   useEffect(() => {
     if (!open) return;
     const outside = (e: PointerEvent) => {
@@ -96,10 +91,7 @@ export function useTooltip({tapToggle = false}: {tapToggle?: boolean} = {}) {
   return {open, anchor, id, triggerProps, touch: touch.current, close};
 }
 
-/**
- * Positions itself above the anchor (so a finger doesn't cover it), or below
- * when there's no room above, kept inside the viewport.
- */
+/** Above the anchor so a finger doesn't cover it, or below when there's no room, kept inside the viewport. */
 export function Tooltip({open, anchor, id, touch, close, children}: {
   open: boolean;
   anchor: React.RefObject<HTMLElement | null>;

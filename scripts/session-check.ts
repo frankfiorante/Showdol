@@ -1,15 +1,3 @@
-/**
- * Plays full battles through BattleSession the way the UI does: a random
- * "player" picks only from the options in the view's prompt. Checks that
- * every battle ends, the view never shows unrevealed foe info, and resuming
- * from any saved point (seeds + input log, as after a reload) and replaying the
- * player's remaining choices reproduces the battle exactly, AI choices included.
- * Every fourth battle uses freshly generated practice teams instead of a puzzle,
- * and every battle does when public/puzzles/ is missing (as in CI).
- *
- *   pnpm session:check                 # 200 battles across this week's puzzles
- *   pnpm session:check --n 20 --print  # also prints one formatted log
- */
 import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {PRNG} from '@pkmn/sim';
@@ -56,7 +44,6 @@ for (let i = 0; i < n; i++) {
   const s = new BattleSession(init);
   const rng = new PRNG(PRNG.generateSeed());
   let step = s.start();
-  // Input log length at each point the UI would have saved it.
   const savePoints = [s.inputLog.length];
   const foeNames = new Set(s.sim.sides[1].pokemon.map(p => p.name));
   const forfeitAt = i % 10 === 9 ? 5 : Infinity;

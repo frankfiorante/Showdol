@@ -12,7 +12,6 @@ const description = 'A free daily Pokémon Random Battle in your browser. Everyo
 // Icons and the link preview image come from the files in app/ (see scripts/gen-icons.ts).
 export const metadata: Metadata = {
   metadataBase: new URL('https://showdol.com'),
-  // Subpages set a short title, like "Practice · Showdol".
   title: {default: title, template: '%s · Showdol'},
   description,
   openGraph: {title, description, url: '/', siteName: 'Showdol', type: 'website'},
@@ -42,7 +41,6 @@ export default function RootLayout({children}: {children: React.ReactNode}) {
         {children}
         <DiscordActivity />
       </body>
-      {/* Cloudflare Web Analytics: counts real browser visits (bots that don't run JS aren't counted). */}
       <Script
         src="https://static.cloudflareinsights.com/beacon.min.js"
         data-cf-beacon='{"token": "b5605814a9bb43ffb8ffe6edf0f69e42"}'

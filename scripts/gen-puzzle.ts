@@ -1,24 +1,3 @@
-/**
- * Generates daily puzzle files: one seeded Gen 9 Random Battle matchup per date.
- *
- *   pnpm gen:puzzle                       # today (local date)
- *   pnpm gen:puzzle --from 2026-12-01 --days 7
- *   pnpm gen:puzzle --check               # every existing file still regenerates identically
- *
- * Curation: each matchup is played --battles times AI vs AI (default 100).
- * If the player's side wins outside --min..--max (default 0.2..0.8), the day
- * is rerolled with new seeds, up to --rerolls times (default 8); if none fit,
- * the most balanced attempt is kept. All seeds derive from the date (and, after
- * LEGACY_LAST_DAY, the secret SHOWDOL_PUZZLE_SECRET from .env.local), so the
- * same code, package versions and secret reproduce the same files.
- *
- * Par is the median of the curation battles the player's side won (see
- * src/game/par.ts).
- *
- * Existing files keep their teams (a published day is fixed) unless --force
- * is given. Files from before par existed get it backfilled by replaying
- * their own curation battles. Uses all CPU cores; --jobs K to limit.
- */
 import {createHash, createHmac} from 'node:crypto';
 import {existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {availableParallelism} from 'node:os';
@@ -36,11 +15,8 @@ const outDir = join(root, 'public', 'puzzles');
 const pkgVersion = (name: string) =>
   JSON.parse(readFileSync(join(root, 'node_modules', name, 'package.json'), 'utf8')).version as string;
 
-/**
- * Days through this date keep their original seeds, which hash only the date: their
- * files were public in the repo before puzzles moved to Workers KV. Later days mix in
- * a secret so nobody can regenerate them from this code. Never change it.
- */
+// Days through this date hash only the date: their files were public in the repo before puzzles moved to KV.
+// Later days mix in a secret so nobody can regenerate them from this code. Never change it.
 export const LEGACY_LAST_DAY = '2026-12-10';
 
 try {
@@ -80,7 +56,6 @@ export interface Curated {
   balanced: boolean;
 }
 
-/** Generates a date's puzzle, rerolling until AI vs AI is reasonably balanced. */
 export function curatePuzzle(date: string, opts: {battles: number; min: number; max: number; rerolls: number}): Curated {
   const attempts: Curated['attempts'] = [];
   let best: PuzzleFile | null = null;
@@ -124,6 +99,8 @@ const from = arg('from') ?? localDateKey();
 const days = Number(arg('days') ?? 1);
 const dates = arg('dates')?.split(',') ?? Array.from({length: days}, (_, i) => addDays(from, i));
 const fileFor = (date: string) => join(outDir, `${date}.json`);
+const insertFieldAfter = (obj: object, afterKey: string, key: string, value: unknown) =>
+  Object.fromEntries(Object.entries(obj).flatMap(([k, v]) => (k === afterKey ? [[k, v], [key, value]] : [[k, v]])));
 const force = process.argv.includes('--force');
 const opts = {
   battles: Number(arg('battles') ?? 100),
@@ -136,8 +113,7 @@ interface Row { date: string; attempts: Curated['attempts']; balanced: boolean; 
 interface ParRow { date: string; was: number | null; now: number; par: PuzzleFile['par'] | null }
 
 if (process.argv.includes('--check')) {
-  // Existing files must still regenerate to the same teams (catches package upgrades).
-  // With no date arguments, checks every file in public/puzzles/.
+  // Existing files must still regenerate to the same teams, which catches package upgrades.
   if (!existsSync(outDir)) {
     console.error('No public/puzzles/ folder. Run pnpm puzzles:pull first.');
     process.exit(1);
@@ -158,20 +134,15 @@ if (process.argv.includes('--check')) {
   console.log(`${checked} files checked, ${changed.length} would change${changed.length ? `: ${changed.join(', ')}` : ''}`);
   if (changed.length) process.exit(1);
 } else if (shard && process.argv.includes('--backfill-par')) {
-  // Child process: replay each kept file's own curation battles (same seeds) to find its par.
   for (const date of dates.filter((_, i) => i % shard.k === shard.i)) {
     const saved: PuzzleFile = JSON.parse(readFileSync(fileFor(date), 'utf8'));
     const stats = evaluateMatchup(saved.player, saved.ai, saved.curation?.battles ?? opts.battles, `curate:${date}:${saved.reroll}`);
     const updated: PuzzleFile = {...saved, curation: {battles: stats.battles, playerWins: stats.p1Wins}};
-    // Insert par right after curation, leaving every other field where it was.
-    const ordered = Object.fromEntries(
-      Object.entries(updated).flatMap(([k, v]) => (k === 'curation' && stats.par ? [[k, v], ['par', stats.par]] : [[k, v]])),
-    );
+    const ordered = stats.par ? insertFieldAfter(updated, 'curation', 'par', stats.par) : updated;
     writeFileSync(fileFor(date), JSON.stringify(ordered, null, 2) + '\n');
     console.log(JSON.stringify({date, was: saved.curation?.playerWins ?? null, now: stats.p1Wins, par: stats.par} satisfies ParRow));
   }
 } else if (shard) {
-  // Child process: curate this shard's dates and write their files.
   const todo = dates.filter((_, i) => i % shard.k === shard.i);
   for (const date of todo) {
     const {puzzle, attempts, balanced} = curatePuzzle(date, opts);
@@ -188,10 +159,7 @@ if (process.argv.includes('--check')) {
   for (const date of dates.filter(d => !todo.includes(d))) {
     const saved: PuzzleFile = JSON.parse(readFileSync(fileFor(date), 'utf8'));
     if (saved.playerSets) continue;
-    // Insert right after playerSpecies, leaving every other field where it was.
-    const updated = Object.fromEntries(
-      Object.entries(saved).flatMap(([k, v]) => (k === 'playerSpecies' ? [[k, v], ['playerSets', playerSetInfo(saved.player)]] : [[k, v]])),
-    );
+    const updated = insertFieldAfter(saved, 'playerSpecies', 'playerSets', playerSetInfo(saved.player));
     writeFileSync(fileFor(date), JSON.stringify(updated, null, 2) + '\n');
     backfilled++;
   }

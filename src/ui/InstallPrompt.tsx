@@ -17,11 +17,8 @@ declare global {
   }
 }
 
-/**
- * How this browser adds sites to the home screen: Chrome's install prompt, the
- * iOS share sheet, an iOS in-app browser that can't (open Safari first), or no way
- * worth offering (desktop, already installed, the Discord activity).
- */
+// 'ios-in-app': an iOS in-app browser that can't add to the home screen (open Safari first). null: no way
+// worth offering (desktop, already installed, the Discord activity).
 type Way = 'prompt' | 'ios' | 'ios-in-app' | null;
 
 function detectWay(): Way {
@@ -36,7 +33,6 @@ function detectWay(): Way {
   return window.__installPrompt ? 'prompt' : null;
 }
 
-/** After the day's game: offer to add Showdol to the home screen, for tomorrow's puzzle. */
 export function InstallPrompt({onDismiss}: {onDismiss: () => void}) {
   const [way, setWay] = useState<Way>(null);
   const [steps, setSteps] = useState(false);
@@ -103,10 +99,7 @@ function ShareIcon() {
   );
 }
 
-/**
- * Safari's steps. A home screen app on iOS keeps its own storage, apart from
- * Safari's, so the stats code comes first.
- */
+// A home screen app on iOS keeps its own storage, apart from Safari's, so the stats code comes first.
 function IosSteps() {
   // Chrome, Firefox and Edge on iOS can add to the home screen too (iOS 16.4+), from their own Share button.
   const safari = !/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent);

@@ -1,7 +1,3 @@
-/**
- * AI-vs-AI matchup evaluation, shared by the AI harness and the puzzle
- * curation filter. Seeds derive from a label, so results are reproducible.
- */
 import {createHash} from 'node:crypto';
 import {heuristicOpponent} from '@/ai/heuristic';
 import {parFromWins, type Par} from '@/game/par';
@@ -14,12 +10,10 @@ export interface MatchupStats {
   p1Wins: number;
   ties: number;
   avgTurns: number;
-  /** Median p1 win (Pokémon left, then turns); null if p1 never won. */
   par: Par | null;
   msPerBattle: number;
 }
 
-/** Plays `n` heuristic-vs-heuristic battles of p1Team vs p2Team. */
 export function evaluateMatchup(p1Team: string, p2Team: string, n: number, label: string): MatchupStats {
   const ai = heuristicOpponent();
   let p1Wins = 0, ties = 0, turns = 0;
@@ -40,7 +34,6 @@ export function evaluateMatchup(p1Team: string, p2Team: string, n: number, label
   return {battles: n, p1Wins, ties, avgTurns: turns / n, par: parFromWins(wins), msPerBattle: (performance.now() - t0) / n};
 }
 
-/** Runs `fn` over items in `shards` child processes of `script`, collecting JSON lines. */
 export async function shardMap<T>(script: string, args: string[], shards: number): Promise<T[]> {
   const {spawn} = await import('node:child_process');
   const runs = Array.from({length: shards}, (_, i) =>
@@ -61,7 +54,6 @@ export async function shardMap<T>(script: string, args: string[], shards: number
   return (await Promise.all(runs)).flat();
 }
 
-/** This process's shard from `--shard i/k`, or null when not a shard. */
 export function myShard(): {i: number; k: number} | null {
   const idx = process.argv.indexOf('--shard');
   if (idx < 0) return null;

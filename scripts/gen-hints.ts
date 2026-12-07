@@ -1,13 +1,3 @@
-/**
- * Writes src/data/randbats-hints.json: the public facts about each Gen 9
- * Random Battle species that the opponent tooltip shows before anything is
- * revealed (like Showdown's tooltips): the abilities its sets can have, and
- * whether its sets run full Speed, zero Speed (Trick Room / Gyro Ball), or both.
- *
- *   pnpm hints:gen
- *
- * Rerun after upgrading @pkmn/randoms.
- */
 import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {toID} from '@pkmn/sim';
@@ -19,18 +9,14 @@ const generator = TeamGenerators.getTeamGenerator(FORMAT) as unknown as {
   randomSets: Record<string, {level: number; sets: RandomSet[]}>;
 };
 
-/**
- * `spe`: 'normal' = 85 EVs / 31 IVs; 'slow' = 0 / 0 (the generator zeroes Speed
- * for sets that get Trick Room or Gyro Ball); 'both' = could be either.
- * A movepool is what the generator picks four moves from, so Trick Room in the
- * pool only guarantees a slow set when the pool has four moves or fewer.
- */
+// 'normal' is 85 Speed EVs / 31 IVs; 'slow' is 0 / 0, which the generator gives sets with Trick Room or Gyro Ball.
 export type SpeedSpread = 'normal' | 'slow' | 'both';
 const out: Record<string, {abilities: string[]; spe: SpeedSpread}> = {};
 
 for (const [id, {sets}] of Object.entries(generator.randomSets).sort(([a], [b]) => a.localeCompare(b))) {
   const abilities = [...new Set(sets.flatMap(s => s.abilities))].sort();
   const hasSlowMove = (s: RandomSet) => s.movepool.some(m => ['trickroom', 'gyroball'].includes(toID(m)));
+  // The generator picks four moves from the movepool, so only a pool of four or fewer guarantees the slow move.
   const alwaysSlow = sets.every(s => hasSlowMove(s) && s.movepool.length <= 4);
   const maybeSlow = sets.some(hasSlowMove);
   const spe: SpeedSpread = alwaysSlow ? 'slow' : maybeSlow ? 'both' : 'normal';

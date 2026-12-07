@@ -1,10 +1,3 @@
-/**
- * Prints a compact log of one heuristic-AI vs heuristic-AI battle on a day's
- * matchup: moves, switches, faints, Tera and status. Handy for spotting bad
- * AI habits (e.g. switching back and forth).
- *
- *   pnpm ai:watch 2026-11-26 [seedLabel]
- */
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';

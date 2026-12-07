@@ -1,9 +1,3 @@
-/**
- * Unit checks for dates, puzzle numbers, the save format and the daily lock.
- * Run with a DST time zone so the daylight-saving cases are real:
- *
- *   pnpm daily:check        (sets TZ=America/Chicago)
- */
 import assert from 'node:assert/strict';
 import {addDays, dateKey, daysBetween, formatCountdown, LAUNCH_DATE, msUntilMidnight, puzzleNumber} from '@/game/daily';
 import {expireAbandoned, homeState} from '@/game/lock';
@@ -30,15 +24,14 @@ assert.equal(Intl.DateTimeFormat().resolvedOptions().timeZone, 'America/Chicago'
 await test('dateKey uses the local date', () => {
   assert.equal(dateKey(new Date(2026, 11, 31, 23, 59)), '2026-12-31');
   assert.equal(dateKey(new Date(2027, 0, 1, 0, 0)), '2027-01-01');
-  // 03:30 UTC on Mar 1 is still Feb 28 in Chicago.
-  assert.equal(dateKey(new Date('2027-03-01T03:30:00Z')), '2027-02-28');
+  assert.equal(dateKey(new Date('2027-03-01T03:30:00Z')), '2027-02-28', '03:30 UTC on Mar 1 is still Feb 28 in Chicago');
 });
 
 await test('addDays / daysBetween across month, year and DST boundaries', () => {
   assert.equal(addDays('2026-11-30', 1), '2026-12-01');
   assert.equal(addDays('2026-12-31', 1), '2027-01-01');
-  assert.equal(addDays('2027-03-14', 1), '2027-03-15'); // US DST starts Mar 14, 2027
-  assert.equal(addDays('2027-11-07', -1), '2027-11-06'); // DST ends Nov 7, 2027
+  assert.equal(addDays('2027-03-14', 1), '2027-03-15', 'US DST starts Mar 14, 2027');
+  assert.equal(addDays('2027-11-07', -1), '2027-11-06', 'US DST ends Nov 7, 2027');
   assert.equal(addDays('2028-02-28', 1), '2028-02-29');
   assert.equal(daysBetween('2026-11-24', '2027-11-24'), 365);
   assert.equal(daysBetween('2027-03-13', '2027-03-15'), 2);
@@ -113,29 +106,25 @@ await test('writeSave never overwrites a save it cannot read', () => {
     const mine = save({'2026-11-25': rec()});
     const backups = () => [...store.keys()].filter(k => k.startsWith(BACKUP_KEY_PREFIX));
 
-    // Nothing stored, or a current save: plain write.
-    assert.equal(writeSave(mine), 'ok');
-    assert.equal(writeSave(mine), 'ok');
+    assert.equal(writeSave(mine), 'ok', 'nothing stored: plain write');
+    assert.equal(writeSave(mine), 'ok', 'current save: plain write');
     assert.deepEqual(backups(), []);
 
-    // A newer version's save is left alone.
     const newer = JSON.stringify({schemaVersion: 2, games: {'2026-11-25': {kept: true}}});
     store.set(STORAGE_KEY, newer);
     assert.equal(writeSave(mine), 'newer');
-    assert.equal(store.get(STORAGE_KEY), newer);
+    assert.equal(store.get(STORAGE_KEY), newer, 'a newer version\'s save is left alone');
 
-    // Unreadable data is backed up before it's replaced.
     store.set(STORAGE_KEY, '{"games": broken');
     assert.equal(writeSave(mine), 'ok');
-    assert.equal(backups().length, 1);
+    assert.equal(backups().length, 1, 'unreadable data is backed up before it\'s replaced');
     assert.equal(store.get(backups()[0]), '{"games": broken');
     assert.deepEqual(parseSave(store.get(STORAGE_KEY) ?? null), mine);
 
-    // If the backup can't be written, neither is the save.
     store.clear();
     store.set(STORAGE_KEY, 'garbage');
     full = true;
-    assert.equal(writeSave(mine), 'blocked');
+    assert.equal(writeSave(mine), 'blocked', 'if the backup can\'t be written, neither is the save');
     assert.equal(store.get(STORAGE_KEY), 'garbage');
   } finally {
     if (had) g.localStorage = original;
@@ -146,7 +135,6 @@ await test('writeSave never overwrites a save it cannot read', () => {
 await test('decodeSave refuses a code from a newer version', async () => {
   const code = await encodeSave(save({'2026-11-25': rec({status: 'won', finishedAt: '2026-11-25T11:00:00.000Z'})}));
   assert.equal((await decodeSave(code)).schemaVersion, 1);
-  // Rebuild the same code with a newer schemaVersion.
   const json = JSON.stringify({schemaVersion: 2, games: {}});
   const deflated = await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer();
   const b64 = Buffer.from(deflated).toString('base64url');
@@ -169,9 +157,8 @@ await test('home: yesterday\'s unfinished game comes first and locks today', () 
   assert.equal(h.kind, 'resume');
   assert.equal(h.kind === 'resume' && h.date, '2026-11-24');
   assert.equal(h.kind === 'resume' && h.fromYesterday, true);
-  // Once it's finished (after midnight), today unlocks.
   const after = save({'2026-11-24': rec({status: 'lost'})});
-  assert.equal(homeState(after, '2026-11-25').kind, 'play');
+  assert.equal(homeState(after, '2026-11-25').kind, 'play', 'once it\'s finished, today unlocks');
 });
 
 await test('expireAbandoned: only games older than yesterday become losses', () => {
@@ -216,18 +203,14 @@ await test('stats: counts, win %, distribution', () => {
 
 await test('stats: streaks', () => {
   const g = {'2026-11-20': won(2), '2026-11-21': won(2), '2026-11-22': won(2), '2026-11-23': lost(), '2026-11-24': won(1), '2026-11-25': won(1)};
-  // Today (26th) not played yet: the streak through yesterday is still alive.
-  assert.equal(computeStats(save(g), '2026-11-26').currentStreak, 2);
+  assert.equal(computeStats(save(g), '2026-11-26').currentStreak, 2, 'today not played yet: the streak through yesterday is alive');
   assert.equal(computeStats(save(g), '2026-11-26').bestStreak, 3);
-  // Today finished and won extends it; lost resets it.
-  assert.equal(computeStats(save({...g, '2026-11-26': won(4)}), '2026-11-26').currentStreak, 3);
-  assert.equal(computeStats(save({...g, '2026-11-26': lost()}), '2026-11-26').currentStreak, 0);
-  // A missed day breaks the streak but isn't a loss.
+  assert.equal(computeStats(save({...g, '2026-11-26': won(4)}), '2026-11-26').currentStreak, 3, 'a win today extends it');
+  assert.equal(computeStats(save({...g, '2026-11-26': lost()}), '2026-11-26').currentStreak, 0, 'a loss today resets it');
   const missed = computeStats(save(g), '2026-11-27');
-  assert.equal(missed.currentStreak, 0);
-  assert.equal(missed.losses, 1);
-  // Gaps break best-streak runs too.
-  assert.equal(computeStats(save({'2026-11-20': won(1), '2026-11-22': won(1)}), '2026-11-22').bestStreak, 1);
+  assert.equal(missed.currentStreak, 0, 'a missed day breaks the streak');
+  assert.equal(missed.losses, 1, 'a missed day isn\'t a loss');
+  assert.equal(computeStats(save({'2026-11-20': won(1), '2026-11-22': won(1)}), '2026-11-22').bestStreak, 1, 'gaps break best-streak runs');
 });
 
 await test('par: ranks by Pokémon left, then turns', () => {
@@ -244,8 +227,7 @@ await test('par: median win, a result that actually happened', () => {
   assert.equal(parFromWins([]), null);
   const wins = [{left: 1, turns: 30}, {left: 4, turns: 20}, {left: 2, turns: 25}, {left: 2, turns: 18}, {left: 5, turns: 12}];
   assert.deepEqual(parFromWins(wins), {left: 2, turns: 18});
-  // Even count: the better of the two middle wins.
-  assert.deepEqual(parFromWins(wins.slice(0, 4)), {left: 2, turns: 18});
+  assert.deepEqual(parFromWins(wins.slice(0, 4)), {left: 2, turns: 18}, 'even count: the better of the two middle wins');
   assert.deepEqual(wins[0], {left: 1, turns: 30}, 'input is not reordered');
 });
 
@@ -284,9 +266,8 @@ await test('share text matches the PLAN format', () => {
   assert.equal(shareText({...won(3), puzzleNumber: 12, turns: 31, par, won: true}).split('\n')[0], 'Showdol #12 · W · Missed par');
   assert.equal(shareText({...lost(), puzzleNumber: 12, turns: 31, par, won: false}),
     'Showdol #12 · L in 31 turns (AI had 2 Pokémon remaining)\nPar: 3 Pokémon remaining, 30 turns\n⬛⬛⬛⬛⬛⬛\nhttps://showdol.com');
-  // Without a par (older puzzle files) the old headline stays.
   assert.equal(shareText({...won(3), puzzleNumber: 12, turns: 23, won: true}),
-    'Showdol #12 · W in 23 turns\n🟩🟩🟩⬛⬛⬛\nhttps://showdol.com');
+    'Showdol #12 · W in 23 turns\n🟩🟩🟩⬛⬛⬛\nhttps://showdol.com', 'without a par (older puzzle files) the old headline stays');
   assert.equal(shareText({...lost(), puzzleNumber: 12, turns: 31, won: false}),
     'Showdol #12 · L in 31 turns (AI had 2 Pokémon remaining)\n⬛⬛⬛⬛⬛⬛\nhttps://showdol.com');
   assert.equal(shareText({...lost({forfeited: true}), puzzleNumber: 3, won: false}).split('\n')[0], 'Showdol #3 · L (forfeit)');
@@ -340,12 +321,11 @@ await test('rematch: only after a loss, never counts, survives save and export',
   assert.equal(canRematch(won(3)), false);
   assert.equal(canRematch(rec()), false);
 
-  // Share text, stats, streaks and the lock only ever read the daily game.
   const par = {left: 3, turns: 30};
   const day = lost({par, rematch: beaten});
-  assert.equal(shareText({...day, won: false}), shareText({...lost({par}), won: false}));
+  assert.equal(shareText({...day, won: false}), shareText({...lost({par}), won: false}), 'share text only reads the daily game');
   const stats = computeStats(save({'2026-11-23': won(2), '2026-11-24': day}), '2026-11-24');
-  assert.equal(stats.wins, 1);
+  assert.equal(stats.wins, 1, 'stats and streaks only read the daily game');
   assert.equal(stats.losses, 1);
   assert.equal(stats.currentStreak, 0);
   assert.equal(stats.madePar, 0);
@@ -353,15 +333,13 @@ await test('rematch: only after a loss, never counts, survives save and export',
     'a rematch in progress doesn\'t reopen the day');
   assert.equal(expireAbandoned(save({'2026-11-20': lost({rematch: rematch()})}), '2026-11-24', new Date()), null);
 
-  // Saved and read back; a malformed rematch is dropped, not the game.
   assert.deepEqual(parseSave(JSON.stringify(save({'2026-11-24': day}))).games['2026-11-24'], day);
   const junk = JSON.stringify(save({'2026-11-24': {...lost(), rematch: {status: 'won'}} as unknown as GameRecord}));
-  assert.deepEqual(parseSave(junk).games['2026-11-24'], lost());
+  assert.deepEqual(parseSave(junk).games['2026-11-24'], lost(), 'a malformed rematch is dropped, not the game');
 
-  // Export slims a finished rematch like a finished game, and keeps one in progress.
   const back = await decodeSave(await encodeSave(save({'2026-11-24': day, '2026-11-25': lost({rematch: rematch()})})));
-  assert.deepEqual(back.games['2026-11-24'].rematch, {...beaten, battleSeed: '', aiSeed: '', inputLog: []});
-  assert.deepEqual(back.games['2026-11-25'].rematch, rematch());
+  assert.deepEqual(back.games['2026-11-24'].rematch, {...beaten, battleSeed: '', aiSeed: '', inputLog: []}, 'export slims a finished rematch');
+  assert.deepEqual(back.games['2026-11-25'].rematch, rematch(), 'export keeps a rematch in progress');
 });
 
 await test('practice save: parses, drops garbage, finishes', () => {
@@ -383,8 +361,7 @@ await test('practice save: parses, drops garbage, finishes', () => {
   assert.equal(done.status, 'finished');
   assert.equal(done.turns, 9);
   assert.deepEqual(parsePractice(JSON.stringify(done)), done);
-  // Practice lives under its own key, so the daily save never sees it.
-  assert.deepEqual(parseSave(JSON.stringify(done)), emptySave());
+  assert.deepEqual(parseSave(JSON.stringify(done)), emptySave(), 'the daily save never reads a practice record');
 });
 
 console.log(`daily-check: ${passed} groups passed`);

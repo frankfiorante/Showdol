@@ -4,11 +4,6 @@ import type {CSSProperties, ReactNode} from 'react';
 import type {ConditionView} from '@/engine/view';
 import {Tooltip, useTooltip} from './Tooltip';
 
-/**
- * How weather, terrain, field effects, side conditions and volatiles look:
- * an icon, a color, and a plain-language note on what each one does.
- */
-
 type Kind = 'weather' | 'terrain' | 'field' | 'hazard' | 'screen' | 'side' | 'volatile';
 
 interface Info {
@@ -25,7 +20,6 @@ interface Info {
 }
 
 const INFO: Record<string, Info> = {
-  // Weather
   sun: {kind: 'weather', icon: 'sun', color: '#f59e0b', extender: 'Heat Rock',
     desc: 'Fire moves deal 1.5× damage and Water moves 0.5×. Nothing can be frozen, and Solar Beam needs no charge turn.'},
   harshsunshine: {kind: 'weather', icon: 'sun', color: '#ea580c',
@@ -43,7 +37,6 @@ const INFO: Record<string, Info> = {
   strongwinds: {kind: 'weather', icon: 'wind', color: '#64748b',
     desc: 'Moves that would be super effective against Flying types deal normal damage to them instead.'},
 
-  // Terrain (only grounded Pokémon: not Flying types, Levitate, Air Balloon, ...)
   electricterrain: {kind: 'terrain', icon: 'bolt', color: '#eab308', extender: 'Terrain Extender',
     desc: 'Grounded Pokémon can’t fall asleep, and their Electric moves deal 1.3× damage.'},
   grassyterrain: {kind: 'terrain', icon: 'leaf', color: '#22c55e', extender: 'Terrain Extender',
@@ -53,7 +46,6 @@ const INFO: Record<string, Info> = {
   mistyterrain: {kind: 'terrain', icon: 'mist', color: '#f472b6', extender: 'Terrain Extender',
     desc: 'Grounded Pokémon can’t get status conditions or be confused, and Dragon moves deal them half damage.'},
 
-  // Field effects (both sides)
   trickroom: {kind: 'field', icon: 'room', color: '#8b5cf6',
     desc: 'Slower Pokémon move first. Priority still counts: a priority move goes before any normal one.'},
   magicroom: {kind: 'field', icon: 'box', color: '#a855f7', desc: 'Held items have no effect.'},
@@ -65,7 +57,6 @@ const INFO: Record<string, Info> = {
   watersport: {kind: 'field', icon: 'rain', color: '#0ea5e9', desc: 'Fire moves have 1/3 of their power.'},
   iondeluge: {kind: 'field', icon: 'bolt', color: '#eab308', desc: 'Normal moves become Electric type this turn.'},
 
-  // Entry hazards
   stealthrock: {kind: 'hazard', icon: 'rock', color: '#a16207', tone: 'bad',
     desc: 'Pokémon switching in lose HP based on how weak they are to Rock: 1/8 normally, up to 1/2 for 4× weak.'},
   gmaxsteelsurge: {kind: 'hazard', icon: 'rock', color: '#60a1b8', tone: 'bad',
@@ -77,7 +68,6 @@ const INFO: Record<string, Info> = {
   stickyweb: {kind: 'hazard', icon: 'web', color: '#84cc16', tone: 'bad',
     desc: 'Grounded Pokémon switching in have their Speed lowered by 1 stage.'},
 
-  // Screens and other side effects
   reflect: {kind: 'screen', icon: 'shield', color: '#a855f7', tone: 'good', extender: 'Light Clay',
     desc: 'Physical damage to this side’s Pokémon is halved. Critical hits ignore it.'},
   lightscreen: {kind: 'screen', icon: 'shield', color: '#eab308', tone: 'good', extender: 'Light Clay',
@@ -94,7 +84,6 @@ const INFO: Record<string, Info> = {
   doomdesire: {kind: 'side', icon: 'clock', color: '#60a1b8', tone: 'bad',
     desc: 'A Doom Desire attack will hit this side’s Pokémon when the count runs out.'},
 
-  // Volatiles: on one Pokémon, and gone once it switches out unless noted.
   leechseed: {kind: 'volatile', icon: 'seed', color: '#16a34a', tone: 'bad',
     desc: 'Loses 1/8 of its max HP each turn, and the Pokémon across from it heals that much. Ends when it switches out.'},
   confusion: {kind: 'volatile', icon: 'swirl', color: '#d946ef', tone: 'bad',
@@ -188,10 +177,6 @@ function ConditionTip({c, info, owner}: {c: ConditionView; info: Info; owner?: s
   );
 }
 
-/**
- * A colored badge: icon, name, layers and turns left. Hover, long-press, tap
- * or focus it for what it does.
- */
 export function ConditionBadge({c, kind, owner, compact}: {
   c: ConditionView;
   /** Used when the condition isn't in the catalog. */
@@ -218,8 +203,6 @@ export function ConditionBadge({c, kind, owner, compact}: {
     </>
   );
 }
-
-/* ---------- Icons: 16×16, stroked in the condition's color ---------- */
 
 type IconName =
   | 'sun' | 'rain' | 'sand' | 'snow' | 'wind' | 'bolt' | 'leaf' | 'eye' | 'mist' | 'room' | 'box' | 'swap'

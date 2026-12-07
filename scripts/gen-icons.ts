@@ -1,10 +1,3 @@
-/**
- * Renders the logo and link preview from the SVG sources in brand/ into the
- * files Next.js and browsers look for. The outputs are committed; rerun this
- * only after editing brand/mark.svg or brand/og.svg.
- *
- *   pnpm icons:gen
- */
 import {copyFileSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import sharp from 'sharp';
@@ -22,25 +15,28 @@ function swap(svg: string, from: string, to: string): string {
 // iOS and Android mask home-screen icons themselves, so those fill the square:
 // no rounded corners.
 const fullBleed = swap(mark, '<rect width="512" height="512" rx="112"', '<rect width="512" height="512"');
-// The link preview embeds the mark's contents (everything inside its <svg>).
 const markInner = mark.slice(mark.indexOf('>') + 1, mark.lastIndexOf('</svg>'));
 const og = swap(readFileSync(brand('og.svg'), 'utf8'), '<!-- MARK -->', markInner);
 
 const png = (svg: string, width: number, height = width) =>
   sharp(Buffer.from(svg), {density: 300}).resize(width, height).png().toBuffer();
 
-/** An .ico holding PNG images (supported by every browser that still asks for one). */
+const ICO_TYPE_ICON = 1;
+const COLOR_PLANES = 1;
+const BITS_PER_PIXEL = 32;
+
+// PNG images inside the .ico work in every browser that still asks for one.
 function ico(images: {size: number; data: Buffer}[]): Buffer {
   const header = Buffer.alloc(6 + 16 * images.length);
-  header.writeUInt16LE(1, 2); // type: icon
+  header.writeUInt16LE(ICO_TYPE_ICON, 2);
   header.writeUInt16LE(images.length, 4);
   let offset = header.length;
   images.forEach(({size, data}, i) => {
     const e = 6 + 16 * i;
     header.writeUInt8(size, e);
     header.writeUInt8(size, e + 1);
-    header.writeUInt16LE(1, e + 4); // color planes
-    header.writeUInt16LE(32, e + 6); // bits per pixel
+    header.writeUInt16LE(COLOR_PLANES, e + 4);
+    header.writeUInt16LE(BITS_PER_PIXEL, e + 6);
     header.writeUInt32LE(data.length, e + 8);
     header.writeUInt32LE(offset, e + 12);
     offset += data.length;

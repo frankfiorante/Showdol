@@ -16,7 +16,6 @@ import type {Par} from '@/game/par';
 interface Props {
   /** Absent in practice: the header says Practice and there's nothing to share. */
   puzzleNumber?: number;
-  /** The day's par, for the result panel. */
   par?: Par;
   view: BattleView;
   log: string[];
@@ -71,7 +70,6 @@ export function BattleScreen(props: Props) {
   );
 }
 
-/** Weather, terrain and field effects such as Trick Room: they apply to both sides. */
 function FieldBar({view}: {view: BattleView}) {
   const {weather, terrain, pseudoWeather} = view.field;
   if (!weather && !terrain && !pseudoWeather.length) return null;
@@ -84,10 +82,8 @@ function FieldBar({view}: {view: BattleView}) {
   );
 }
 
-/** Field effects with a look of their own on the stage. */
 const ROOM_FX = new Set(['trickroom', 'magicroom', 'wonderroom', 'gravity']);
 
-/** Weather, terrain and rooms painted behind everything on the stage. */
 function StageEffects({field}: {field: BattleView['field']}) {
   const rooms = field.pseudoWeather.filter(c => ROOM_FX.has(c.id));
   return (
@@ -99,7 +95,6 @@ function StageEffects({field}: {field: BattleView['field']}) {
   );
 }
 
-/** Hazards on the ground, screens in front, and Leech Seed sprouts on the Pokémon. */
 function PlatformEffects({side}: {side: SideView}) {
   const has = (id: string) => side.conditions.find(c => c.id === id);
   const layers = (id: string) => {
@@ -183,10 +178,7 @@ function HpBar({hp, maxhp}: {hp: number; maxhp: number}) {
   );
 }
 
-/**
- * The foe's revealed Pokémon as mini sprites (hover / tap for details), then
- * "?" slots for the ones not seen yet, so the player doesn't have to remember.
- */
+/** "?" slots for the foe's unseen Pokémon, so the player doesn't have to remember how many are left. */
 function FoeRoster({side}: {side: SideView}) {
   const unknown = Math.max(0, side.totalPokemon - side.team.length);
   const left = side.team.filter(p => !p.fainted).length + unknown;
@@ -206,7 +198,6 @@ function FoeRoster({side}: {side: SideView}) {
   );
 }
 
-/** The two halves of the arena: the AI's above the bolt, yours below. */
 function Ground() {
   return (
     <svg className="ground" viewBox="0 0 366 300" preserveAspectRatio="none" aria-hidden focusable="false">
@@ -218,7 +209,6 @@ function Ground() {
 
 const hasSub = (p: PokemonView) => p.volatiles.some(v => v.id === 'substitute');
 
-/** The battlefield: foe top right, the player's Pokémon (from behind) bottom left. */
 function Stage({view}: {view: BattleView}) {
   const foe = view.foe.active;
   const me = view.me.active;
@@ -307,7 +297,6 @@ function ActiveDetails({p, foe}: {p: PokemonView; foe?: boolean}) {
   );
 }
 
-/** What happened in the last step, revealed line by line. */
 function LastTurn({lines}: {lines: string[]}) {
   const shown = lines.filter(l => !/^== Turn \d+ ==$/.test(l) && !/^Battle started/.test(l));
   return (
@@ -499,7 +488,6 @@ function renderLine(line: string): ReactNode {
   );
 }
 
-/** Indented lines are effects of the line above; lines about the AI get a different accent. */
 function lineClass(line: string) {
   const foe = /opposing|^AI (sent|withdrew|won)/.test(line.trim());
   return `${line.startsWith('  ') ? 'log-detail' : 'log-main'} ${foe ? 'foe-line' : 'my-line'}`;

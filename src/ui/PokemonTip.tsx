@@ -12,11 +12,6 @@ function Badge({type}: {type: string}) {
   return <span className="type typed" style={typeVars(type)}>{type}</span>;
 }
 
-/**
- * Showdown-style details for a Pokémon. The player's own show the full set;
- * the foe's show only what's public: revealed info, the abilities its Random
- * Battle sets can have, and its Speed range.
- */
 export function PokemonTip({p, foe}: {p: PokemonView; foe?: boolean}) {
   const pct = Math.ceil(hpPercent(p.hp, p.maxhp));
   return (
@@ -55,7 +50,6 @@ function OwnDetails({p}: {p: PokemonView}) {
   );
 }
 
-/** Stats as they are now, then what changed them: "SpD: Sandstorm, Assault Vest". */
 function StatList({stats, modified = {}}: {stats: Record<string, number>; modified?: PokemonView['modifiedStats']}) {
   const changed = STAT_LABELS.filter(([key]) => modified[key]);
   return (
@@ -119,7 +113,6 @@ function MoveList({p, title}: {p: PokemonView; title?: string}) {
   );
 }
 
-/** A player's set from the puzzle file, as a full-HP Pokémon view for the tooltip. */
 export function viewFromSet(set: PlayerSetInfo, teamIndex: number): PokemonView {
   return {
     teamIndex,
@@ -142,7 +135,6 @@ export function viewFromSet(set: PlayerSetInfo, teamIndex: number): PokemonView 
   };
 }
 
-/** Wraps any element so hovering / long-pressing / focusing it shows the Pokémon's details. */
 export function WithPokemonTip({p, foe, tapToggle, children, className, as = 'span', ...rest}: {
   p: PokemonView;
   foe?: boolean;

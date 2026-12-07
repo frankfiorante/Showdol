@@ -1,6 +1,5 @@
 import Link from 'next/link';
 
-/** Site header: the name (home), stats and how to play. `mode` adds the Daily / Practice switch. */
 export function Nav({mode}: {mode?: 'daily' | 'practice'}) {
   return (
     <>
@@ -42,7 +41,6 @@ export function ChevronLeft() {
   );
 }
 
-/** Header of the secondary pages: back home, and the page's title. */
 export function PageHeader({title, children}: {title: string; children?: React.ReactNode}) {
   return (
     <header className="page-head">

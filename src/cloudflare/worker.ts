@@ -1,11 +1,5 @@
-/**
- * Cloudflare Worker in front of the static site (wrangler.jsonc). It handles two paths:
- * - /discord/interactions, Discord's Interactions Endpoint URL: running /showdol in
- *   Discord posts here, and the reply tells Discord to open Showdol as an Activity.
- * - /puzzles/YYYY-MM-DD.json, served from Workers KV only once that date has begun
- *   somewhere on Earth, so future days can't be peeked at.
- * Every other request goes straight to the files in out/.
- */
+// Answers Discord's /showdol command and serves puzzles from KV once their date has begun somewhere on Earth,
+// so future days can't be peeked at. Every other request goes straight to the files in out/.
 
 export interface Env {
   ASSETS: {fetch(request: Request): Promise<Response>};

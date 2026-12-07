@@ -1,9 +1,5 @@
-/**
- * Stat and move power changes from weather, terrain, items, abilities and the
- * rest, worked out by hand from plain inputs the way Showdown's own tooltips
- * do. Nothing here runs sim events, so it's safe for both sides: the caller
- * passes only what the player is allowed to know.
- */
+// Worked out by hand from plain inputs, as Showdown's tooltips do, never with sim events: the caller passes
+// only what the player is allowed to know, so it's safe for either side.
 import {Dex, type Move} from '@pkmn/sim';
 import {boostMultiplier} from './boosts';
 
@@ -16,7 +12,7 @@ export interface Modifier {
   label: string;
 }
 
-/** The field as it acts on one Pokémon. Ids as the sim uses them ('raindance', 'electricterrain'). */
+/** Ids as the sim uses them ('raindance', 'electricterrain'). */
 export interface FieldContext {
   /** The weather in effect, '' if none or suppressed (Cloud Nine, Air Lock). */
   weather: string;
@@ -70,7 +66,6 @@ function weatherFor(p: PokemonContext, field: FieldContext) {
   return p.item === 'utilityumbrella' && (SUN.has(field.weather) || RAIN.has(field.weather)) ? '' : field.weather;
 }
 
-/** Abilities that change a stat only when something on the field holds. */
 const ABILITY_STATS: Record<string, {name: string; stats: StatId[]; mult: number; when: (p: PokemonContext, f: FieldContext, w: string) => boolean}> = {
   hugepower: {name: 'Huge Power', stats: ['atk'], mult: 2, when: () => true},
   purepower: {name: 'Pure Power', stats: ['atk'], mult: 2, when: () => true},
@@ -95,14 +90,13 @@ const ABILITY_STATS: Record<string, {name: string; stats: StatId[]; mult: number
   unburden: {name: 'Unburden', stats: ['spe'], mult: 2, when: p => p.volatiles.has('unburden') && !p.item},
 };
 
-/** The abilities whose stat change depends on the field: worth flagging for a foe that might have one. */
+/** Worth flagging for a foe that might have one of these abilities. */
 export function fieldAbilityModifiers(ability: string, p: PokemonContext, field: FieldContext): Modifier[] {
   const a = ABILITY_STATS[ability];
   if (!a || !a.when(p, field, weatherFor(p, field))) return [];
   return a.stats.map(stat => ({stat, mult: a.mult, label: a.name}));
 }
 
-/** Everything that changes a Pokémon's stats right now, boost stages first. */
 export function statModifiers(p: PokemonContext, field: FieldContext): Modifier[] {
   const mods: Modifier[] = [];
   const add = (stat: StatId, mult: number, label: string) => mods.push({stat, mult, label});
@@ -145,7 +139,7 @@ export function statModifiers(p: PokemonContext, field: FieldContext): Modifier[
   return mods;
 }
 
-/** A stat after its modifiers: boost stage first (rounded down), then the rest. */
+/** Boost stage first (rounded down), then the rest. */
 export function applyModifiers(base: number, mods: Modifier[]) {
   let value = base;
   let rest = 1;
@@ -161,7 +155,6 @@ export interface ModifiedStat {
   modifiers: string[];
 }
 
-/** The stats that change, with what changed them. */
 export function modifiedStats(stats: Record<string, number>, p: PokemonContext, field: FieldContext): Partial<Record<StatId, ModifiedStat>> {
   const mods = statModifiers(p, field);
   const out: Partial<Record<StatId, ModifiedStat>> = {};
@@ -221,12 +214,8 @@ const TERRAIN_TYPES: Record<string, [string, string]> = {
   psychicterrain: ['Psychic', 'Psychic Terrain'],
 };
 
-/**
- * A damaging move's power right now, with what changed it: weather, terrain,
- * the user's ability and item, and moves whose power depends on the battle.
- * Weather and terrain scale damage rather than base power, but like Showdown
- * they're shown here, since that's where the player looks.
- */
+// Weather and terrain scale damage rather than base power, but like Showdown they're shown here,
+// since that's where the player looks.
 export function movePower(
   move: Move, typing: {type: string; category: string}, user: PokemonContext & {grounded: boolean},
   target: TargetContext | undefined, field: FieldContext, typeEffectiveness?: number,
@@ -243,7 +232,6 @@ export function movePower(
   };
   const hpFrac = user.hp / user.maxhp;
 
-  // Moves whose base power depends on the battle.
   switch (move.id) {
     case 'facade': if (user.status) setBp(140, 'Status'); break;
     case 'acrobatics': if (!user.item) setBp(110, 'No item'); break;

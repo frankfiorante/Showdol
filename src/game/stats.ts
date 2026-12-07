@@ -1,7 +1,4 @@
-/**
- * Stats are always computed from the saved records, never stored, so they
- * can't drift from the games themselves.
- */
+// Always computed from the saved records, never stored, so stats can't drift from the games themselves.
 import {addDays} from './daily';
 import {parVerdict} from './par';
 import type {GameRecord, SaveData} from './storage';
@@ -17,7 +14,6 @@ export interface Stats {
   /** Wins by Pokémon left: index 1-6 (index 0 unused). */
   winsByLeft: number[];
   losses: number;
-  /** Wins that matched or beat the day's par. */
   madePar: number;
   /** 0-100, rounded, out of games played. */
   parPct: number;
@@ -26,7 +22,6 @@ export interface Stats {
   bestParStreak: number;
 }
 
-/** Pokémon still standing at the end, from the share squares. */
 export function pokemonLeft(rec: Pick<GameRecord, 'myFainted'>): number | undefined {
   return rec.myFainted ? rec.myFainted.filter(f => !f).length : undefined;
 }
@@ -38,7 +33,6 @@ export function madePar(rec: GameRecord): boolean {
   return parVerdict({left, turns: rec.turns}, rec.par) !== 'missed';
 }
 
-/** Best run of consecutive days where `ok` holds, and the run ending today (or yesterday). */
 function streaks(save: SaveData, today: string, ok: (g: GameRecord) => boolean) {
   const hit = (date: string) => {
     const g = save.games[date];

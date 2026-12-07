@@ -27,7 +27,6 @@ export interface StartArgs {
   teams: PackedTeams;
   battleSeed: string;
   aiSeed: string;
-  /** Saved choices to replay (resume). */
   inputLog?: string[];
 }
 
@@ -41,16 +40,13 @@ function lastTurn(log: string[]): string[] {
   return log.slice(headers.length >= 2 ? headers[headers.length - 2] : 0);
 }
 
-/** A fresh sim seed from the browser's CSPRNG. */
 export function randomSeed() {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   return `sodium,${Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')}`;
 }
 
-/**
- * Owns the battle worker. The sim only loads when `start` or `generateTeams` is first called.
- * `onStep` fires after every step with the input log, so the caller can save it.
- */
+// The sim only loads when `start` or `generateTeams` is first called. `onStep` fires after every step with
+// the input log, so the caller can save it.
 export function useBattle(onStep: (view: BattleView, inputLog: string[]) => void) {
   const workerRef = useRef<Worker | null>(null);
   const onStepRef = useRef(onStep);
@@ -108,7 +104,6 @@ export function useBattle(onStep: (view: BattleView, inputLog: string[]) => void
     },
     [send],
   );
-  /** Random teams for practice, made in the worker (which loads the sim and generator if needed). */
   const generateTeams = useCallback(
     (seeds: TeamSeeds) =>
       new Promise<PackedTeams>((resolve, reject) => {

@@ -1,12 +1,5 @@
-/**
- * Par: a typical win for the day's team. At build time the heuristic AI pilots
- * the player's team against the AI team (the curation battles); par is the
- * median of those wins.
- *
- * Results rank by Pokémon left first (more is better), then turns (fewer is
- * better). Par uses the same order: it's the middle win when the AI's wins
- * are sorted best to worst, so it's always a result that actually happened.
- */
+// Par is the median of the curation battles the player's side won, so it's always a result that actually
+// happened. Results rank by Pokémon left (more is better), then turns (fewer is better).
 
 export interface Par {
   /** Pokémon still standing at the end. */
@@ -21,7 +14,6 @@ export function compareResults(a: Par, b: Par): number {
   return b.left - a.left || a.turns - b.turns;
 }
 
-/** The median of a set of wins under the ranking order; null if there are none. */
 export function parFromWins(wins: Par[]): Par | null {
   if (!wins.length) return null;
   const sorted = [...wins].sort(compareResults);
@@ -44,7 +36,6 @@ export const VERDICT_LABEL: Record<ParVerdict, string> = {
 
 export const formatPar = (p: Par) => `${p.left} Pokémon remaining, ${p.turns} ${p.turns === 1 ? 'turn' : 'turns'}`;
 
-/** A stored par, or undefined if it's missing or malformed. */
 export function readPar(v: unknown): Par | undefined {
   if (!v || typeof v !== 'object') return undefined;
   const {left, turns} = v as Par;

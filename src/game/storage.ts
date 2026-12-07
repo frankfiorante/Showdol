@@ -1,8 +1,4 @@
-/**
- * Everything the game remembers, under one localStorage key. Stats are always
- * computed from `games`, never stored. All storage access is wrapped so a
- * private window or blocked storage degrades to "nothing saved".
- */
+// All storage access is wrapped so a private window or blocked storage degrades to "nothing saved".
 import type {BattleResult} from '@/engine/view';
 import {readPar, type Par} from '@/game/par';
 
@@ -26,7 +22,6 @@ export interface BattleRecord {
   turns?: number;
   /** In team order, for the share squares. */
   myFainted?: boolean[];
-  /** Opposing Pokémon left at the end. */
   aiRemaining?: number;
   /** The AI's full team, saved at the end for the result screen. */
   aiTeam?: string[];
@@ -37,11 +32,8 @@ export interface BattleRecord {
   finishedAt?: string;
 }
 
-/**
- * The same day's teams played again with fresh seeds after the daily game was
- * lost. Only the latest rematch is kept. It never counts in stats, streaks or
- * the share text: those only read the daily game itself.
- */
+// The same day's teams played again with fresh seeds after a loss; only the latest is kept. It never counts
+// in stats, streaks or the share text: those only read the daily game itself.
 export interface RematchRecord extends BattleRecord {
   /** 1 for the first rematch, counting up. */
   attempt: number;
@@ -56,7 +48,6 @@ export interface GameRecord extends BattleRecord {
   rematch?: RematchRecord;
 }
 
-/** True if a rematch can be started: the daily game was lost and no rematch is won or under way. */
 export function canRematch(rec: GameRecord): boolean {
   return rec.status === 'lost' && (!rec.rematch || rec.rematch.status === 'lost');
 }
@@ -137,10 +128,7 @@ export function loadSave(): SaveData {
   }
 }
 
-/**
- * What a stored save (or an export code's JSON) holds: nothing, a save this
- * code reads, a save from a newer version of Showdol, or something unreadable.
- */
+/** `newer`: a save from a newer version of Showdol. */
 export type SaveKind = 'empty' | 'current' | 'newer' | 'unreadable';
 
 export function classifySave(raw: string | null): SaveKind {
@@ -171,17 +159,11 @@ export function newerSaveStored(): boolean {
   }
 }
 
-/**
- * `ok`, `blocked` (the browser refused the write) or `newer` (refused so a
- * newer version's save isn't lost).
- */
+/** `blocked`: the browser refused the write. `newer`: refused so a newer version's save isn't lost. */
 export type SaveWrite = 'ok' | 'blocked' | 'newer';
 
-/**
- * Never destroys a save it can't read. A newer version's save is left alone
- * and the write is refused. Anything else unreadable is copied to a backup key
- * first, and if that copy fails, the write is refused too.
- */
+// Never destroys a save it can't read: a newer version's save refuses the write, and anything else
+// unreadable is copied to a backup key first (if that copy fails, the write is refused too).
 export function writeSave(data: SaveData): SaveWrite {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);

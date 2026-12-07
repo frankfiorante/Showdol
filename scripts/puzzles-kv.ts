@@ -1,11 +1,3 @@
-/**
- * Syncs public/puzzles/ (git ignores it) with the PUZZLES Workers KV namespace the
- * site serves them from (src/cloudflare/worker.ts). Needs Wrangler to be logged in
- * (`npx wrangler@4.168.0 login`) or CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
- *
- *   pnpm puzzles:upload   # uploads local days KV doesn't have yet; never overwrites one
- *   pnpm puzzles:pull     # downloads days missing from public/puzzles/
- */
 import {execFileSync} from 'node:child_process';
 import {existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';

@@ -1,9 +1,5 @@
-/**
- * The one saved practice game, under its own localStorage key so it can never
- * touch the daily games, stats, streaks or export codes. Each write stores
- * the whole record (teams, seeds and input log together), so two tabs can
- * only ever overwrite each other with a complete, resumable game.
- */
+// Its own localStorage key, so it can never touch daily games, stats, streaks or export codes. Each write
+// stores the whole record, so two tabs can only ever overwrite each other with a complete, resumable game.
 import type {TeamSeeds} from '@/engine/practice-teams';
 import type {BattleResult} from '@/engine/view';
 
@@ -64,7 +60,6 @@ export function writePractice(rec: PracticeRecord): boolean {
   }
 }
 
-/** The record after a step: progress while in progress, the result once finished. */
 export function stepPractice(rec: PracticeRecord, result: BattleResult | null, turn: number, inputLog: string[], now: Date): PracticeRecord {
   if (!result) return {...rec, inputLog, turns: turn};
   return {...rec, inputLog, turns: result.turns, status: 'finished', result, finishedAt: now.toISOString()};

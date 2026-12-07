@@ -22,11 +22,9 @@ interface Props {
   aiTeam?: string[];
   aiSeen?: boolean[];
   par?: Par;
-  /** Buttons, shown above the opponent's team. */
   children?: ReactNode;
 }
 
-/** How a game ended: the headline, you against par, your team and the AI's. */
 export function ResultView({outcome, title, label, turns, myFainted, aiRemaining, forfeited, aiTeam, aiSeen, par, children}: Props) {
   const won = outcome === 'won';
   // After a loss, Pokémon never sent out stay hidden. Older records without aiSeen show everything.

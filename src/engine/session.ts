@@ -43,11 +43,8 @@ export class ReplayError extends Error {}
 const PLAYER = 'Player';
 const AI = 'AI';
 
-/**
- * One player's battle: the sim (omniscient), the AI opponent, and a client
- * that sees only the player's channel and powers the view and the log.
- * Plain TypeScript, so it runs in the worker and in Node tests alike.
- */
+// The sim is omniscient; the client sees only the player's channel and powers the view and the log.
+// Plain TypeScript, so it runs in the worker and in Node tests alike.
 export class BattleSession {
   readonly sim: Battle;
   private readonly client: ClientBattle;
@@ -58,9 +55,8 @@ export class BattleSession {
   private readonly playerSets: ReturnType<typeof Teams.unpack> & object;
   private cursor = 0;
   private forfeited = false;
-  /** Every choice in order, as `>p1 move 1` lines. Phase 2 persists this. */
+  /** Every choice in order, as `>p1 move 1` lines. */
   readonly inputLog: string[] = [];
-  /** Full formatted log so far. */
   readonly log: string[] = [];
 
   constructor(init: SessionInit) {
@@ -92,7 +88,6 @@ export class BattleSession {
     }
   }
 
-  /** Runs until the player has to choose (or the battle ends). */
   start(): StepResult {
     return this.advance();
   }
@@ -159,9 +154,8 @@ export class BattleSession {
       this.client.add(args as never, kwArgs as never);
       if (args[0] === 'upkeep') this.dropFizzledFutureAttacks();
     }
-    // The client is deliberately never given |request| data: the player's own
-    // side comes straight from the sim, and keeping the client's state a pure
-    // function of the log means a resumed battle formats exactly like a live one.
+    // The client never gets |request| data: the player's side comes straight from the sim, and a client that's a
+    // pure function of the log formats a resumed battle exactly like a live one.
     const formatted = out.join('').split('\n').filter(l => l.trim() !== '');
     this.log.push(...formatted);
     return formatted;
@@ -296,11 +290,8 @@ export class BattleSession {
     };
   }
 
-  /**
-   * A foe's types as the player has seen them: Terastallized, or changed by Protean, Soak,
-   * Reflect Type, Transform etc., with Roost's lost Flying and Forest's Curse's added type.
-   * The client never clears a fainted Pokémon's volatiles, so a fainted one shows its species' types.
-   */
+  // Covers Tera, Protean, Soak, Reflect Type, Transform, Roost and Forest's Curse. The client never clears a
+  // fainted Pokémon's volatiles, so a fainted one shows its species' types.
   private foeTypes(p: ClientPokemon, species: string): string[] {
     if (p.terastallized) return [p.terastallized];
     const speciesTypes = [...(this.client.gen.species.get(species)?.types ?? [])];
@@ -314,10 +305,7 @@ export class BattleSession {
     return added && !types.includes(added) ? [...types, added] : types;
   }
 
-  /**
-   * The player's Pokémon a transformed foe copied. Transform copies its stats
-   * and ability, and the player knows their own Pokémon, so these are exact.
-   */
+  // Transform copies the target's stats and ability, and the player knows their own Pokémon, so these are exact.
   private transformTarget(p: ClientPokemon) {
     const target = p.volatiles.transform?.pokemon;
     if (!target) return undefined;
@@ -330,10 +318,8 @@ export class BattleSession {
     return {weather: f.effectiveWeather(), terrain: f.terrain, gravity: !!f.pseudoWeather.gravity};
   }
 
-  /**
-   * One of the player's Pokémon, for stat and power modifiers. The sim ignores a benched
-   * Pokémon's ability and item; here they count, to show its stats as it would switch in.
-   */
+  // The sim ignores a benched Pokémon's ability and item; here they count, to show its stats as it would
+  // switch in.
   private ownContext(p: SimPokemon): PokemonContext {
     const active = p.isActive;
     const boosted = (p.volatiles.protosynthesis ?? p.volatiles.quarkdrive) as {bestStat?: StatId} | undefined;
@@ -501,20 +487,14 @@ export class BattleSession {
   }
 }
 
-/**
- * When Zoroark's Illusion breaks, the client keeps a stale entry for the
- * Pokémon it was disguised as (with Zoroark's HP and Tera). The real one is
- * always tracked later, so keep the last entry per name.
- */
+// When Illusion breaks, the client keeps a stale entry for the disguise (with Zoroark's HP and Tera).
+// The real one is always tracked later, so keep the last entry per name.
 function withoutIllusionGhosts(team: ClientPokemon[]): ClientPokemon[] {
   return team.filter((p, i) => !team.slice(i + 1).some(q => q.name === p.name));
 }
 
-/**
- * A foe move's PP from what the player has seen it use. Random Battle sets
- * have max PP Ups; moves copied by Transform have 5 PP. (The client only
- * tracks a range of PP used in Gen 3, where Pressure can go unannounced.)
- */
+// Random Battle sets have max PP Ups; moves copied by Transform have 5 PP. The client only tracks a range
+// of PP used in Gen 3, where Pressure can go unannounced.
 function foePP(m: ClientPokemon['moveSlots'][number]): {pp: number; maxpp: number} {
   const move = Dex.moves.get(m.id);
   const maxpp = m.virtual ? 5 : move.pp === 1 || move.noPPBoosts ? move.pp : move.pp * 8 / 5;
@@ -522,10 +502,7 @@ function foePP(m: ClientPokemon['moveSlots'][number]): {pp: number; maxpp: numbe
   return {pp: Math.max(0, maxpp - used), maxpp};
 }
 
-/**
- * Display names for the foe's revealed item and ability. The client sometimes
- * stores an effect id like "itemlifeorb" (from "[from] item: Life Orb").
- */
+// The client sometimes stores an effect id like "itemlifeorb" (from "[from] item: Life Orb").
 function itemName(id: string) {
   if (!id) return undefined;
   const plain = Dex.items.get(id);
@@ -541,10 +518,8 @@ function lostItem(p: ClientPokemon) {
   return name && `${name} (${p.lastItemEffect || 'lost'})`;
 }
 
-/**
- * Calyrex's As One announces itself, then acts as Unnerve and Chilling or Grim Neigh,
- * and the client keeps the last name it saw.
- */
+// As One announces itself, then acts as Unnerve and Chilling or Grim Neigh, and the client keeps the last
+// name it saw.
 const AS_ONE: Record<string, string> = {'Calyrex-Ice': 'As One (Glastrier)', 'Calyrex-Shadow': 'As One (Spectrier)'};
 
 function abilityName(id: string, species?: string) {
@@ -556,11 +531,8 @@ function abilityName(id: string, species?: string) {
   return stripped.exists ? stripped.name : undefined;
 }
 
-/**
- * The foe's Speed from public information only: base stat, level and the
- * Random Battle spreads, then whatever modifiers have been revealed. While its
- * ability is unknown, also how fast it would be with one the field turns on.
- */
+// From public information only: base stat, level, Random Battle spreads and revealed modifiers. While its
+// ability is unknown, also how fast it would be with one the field turns on.
 function foeSpeed(ctx: PokemonContext, field: FieldContext, level: number, copied?: number, possibleAbilities?: string[]): SpeedEstimate {
   const [min, max] = copied === undefined ? speedRange(ctx.species, level) : [copied, copied];
   const mods = statModifiers(ctx, field).filter(m => m.stat === 'spe');
@@ -626,10 +598,8 @@ function volatiles(p: ClientPokemon): ConditionView[] {
 
 interface Timed {minDuration: number; maxDuration: number}
 
-/**
- * The client counts both ends down each turn, as Showdown's does: "5 or 8
- * turns" until the longer one is the only one left. Both 0: until removed.
- */
+// The client counts both ends down each turn, as Showdown's does: "5 or 8 turns" until the longer one is
+// the only one left. Both 0: until removed.
 function turnsLeft({minDuration: min, maxDuration: max}: Timed): ConditionView['turns'] {
   if (min && max && min !== max) return {min, max};
   const n = min || max;
