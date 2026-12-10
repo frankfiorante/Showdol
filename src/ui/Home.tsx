@@ -11,6 +11,7 @@ import type {BattleView} from '@/engine/view';
 import {dateKey, formatCountdown, msUntilMidnight, puzzleNumber} from '@/game/daily';
 import {expireAbandoned, homeState, type HomeState} from '@/game/lock';
 import {canRematch, finishRecord, loadSave, newerSaveStored, writeSave, type GameRecord, type RematchRecord, type SaveData, type SaveWrite} from '@/game/storage';
+import {finishFields, track} from '@/game/track';
 import {BattleScreen} from '@/ui/BattleScreen';
 import {Bolt} from '@/ui/Bolt';
 import {shortPar} from '@/ui/format';
@@ -62,7 +63,12 @@ export function Home() {
     if (!save && newerSaveStored()) setStorage('newer');
     const current = save ?? loadSave();
     const expired = expireAbandoned(current, today, new Date());
-    if (expired) commit(expired);
+    if (expired) {
+      for (const [date, rec] of Object.entries(expired.games)) {
+        if (rec.abandoned && current.games[date]?.status === 'in_progress') trackAbandoned(rec);
+      }
+      commit(expired);
+    }
     else if (!save) setSave(current);
   }, [today, openDate, save, commit]);
 
@@ -83,12 +89,18 @@ export function Home() {
         const r = rec.rematch;
         // Another tab started a newer rematch; leave it alone.
         if (r?.battleSeed !== openRematch) return;
+        if (view.result && r.status === 'in_progress') {
+          track(r.battleSeed, {mode: 'rematch', phase: 'finish', puzzle: rec.puzzleNumber, attempt: r.attempt, ...finishFields(view.result, rec.par)});
+        }
         const updated: RematchRecord = view.result ? finishRecord(r, view.result, inputLog, new Date()) : {...r, inputLog, turns: view.turn};
         commit({...latest, games: {...latest.games, [openDate]: {...rec, rematch: updated}}});
         return;
       }
       // Games started before par existed pick it up when they finish.
       const par = rec.par ?? (loadedPuzzle?.date === openDate ? loadedPuzzle.par : undefined);
+      if (view.result && rec.status === 'in_progress') {
+        track(rec.battleSeed, {mode: 'daily', phase: 'finish', puzzle: rec.puzzleNumber, ...finishFields(view.result, par)});
+      }
       const updated: GameRecord = view.result ? finishRecord({...rec, ...(par && {par})}, view.result, inputLog, new Date())
         : {...rec, inputLog, turns: view.turn};
       commit({...latest, games: {...latest.games, [openDate]: updated}});
@@ -124,6 +136,7 @@ export function Home() {
     };
     // The day counts from here, before the engine even loads.
     commit({...latest, games: {...latest.games, [date]: rec}});
+    track(rec.battleSeed, {mode: 'daily', phase: 'start', puzzle: rec.puzzleNumber});
     setOpenDate(date);
     battle.start({teams: p, battleSeed: rec.battleSeed, aiSeed: rec.aiSeed});
   }
@@ -158,6 +171,7 @@ export function Home() {
       startedAt: new Date().toISOString(),
     };
     commit({...latest, games: {...latest.games, [date]: {...rec, rematch: next}}});
+    track(next.battleSeed, {mode: 'rematch', phase: 'start', puzzle: rec.puzzleNumber, attempt: next.attempt});
     setOpenDate(date);
     setOpenRematch(next.battleSeed);
     battle.start({teams: p, battleSeed: next.battleSeed, aiSeed: next.aiSeed});
@@ -182,10 +196,14 @@ export function Home() {
     const finishedAt = new Date().toISOString();
     if (rec && openRematch) {
       if (rec.rematch?.battleSeed === openRematch) {
+        if (rec.rematch.status === 'in_progress') {
+          track(rec.rematch.battleSeed, {mode: 'rematch', phase: 'finish', puzzle: rec.puzzleNumber, attempt: rec.rematch.attempt, outcome: 'abandoned'});
+        }
         commit({...latest, games: {...latest.games, [openDate]: {...rec, rematch: {...rec.rematch, status: 'lost', finishedAt}}}});
       }
     } else if (rec) {
       const lost: GameRecord = {...rec, status: 'lost', abandoned: true, finishedAt};
+      if (rec.status === 'in_progress') trackAbandoned(rec);
       commit({...latest, games: {...latest.games, [openDate]: lost}});
     }
     closeBattle();
@@ -282,6 +300,10 @@ export function Home() {
       <Footer />
     </main>
   );
+}
+
+function trackAbandoned(rec: GameRecord) {
+  track(rec.battleSeed, {mode: 'daily', phase: 'finish', puzzle: rec.puzzleNumber, outcome: 'abandoned', turns: rec.turns});
 }
 
 function RematchAction({rec, loading, disabled, onClick}: {rec: GameRecord; loading: boolean; disabled: boolean; onClick: () => void}) {

@@ -1,6 +1,6 @@
 # How Showdol works
 
-Showdol is a static Next.js site. Everything happens in the browser. The only server code is a small Cloudflare Worker that answers Discord's `/showdol` command and serves each day's puzzle once that day begins (see [Deploying](deploying.md)).
+Showdol is a static Next.js site. Everything happens in the browser. The only server code is a small Cloudflare Worker that answers Discord's `/showdol` command, serves each day's puzzle once that day begins and counts anonymous game events (see [Deploying](deploying.md)).
 
 ## The pieces
 
@@ -18,10 +18,10 @@ Showdol is a static Next.js site. Everything happens in the browser. The only se
 app/                 Next.js pages: home + battle (/), /practice, /stats, /how-to-play, /credits
 src/ai/              Heuristic AI and the sim-to-damage-calc bridge
 src/engine/          Battle session, battle runner, view types, random bot, puzzle types (runs in Node and the worker)
-src/game/            Dates and puzzle numbers, saved data, daily lock rules, stats, share text, export/import, the practice save
+src/game/            Dates and puzzle numbers, saved data, daily lock rules, stats, share text, export/import, the practice save, game events
 src/worker/          The battle Web Worker and its message types
 src/ui/              React battle screen, worker hook, formatting helpers
-src/cloudflare/      The Cloudflare Worker: Discord's /showdol command and date-gated puzzles
+src/cloudflare/      The Cloudflare Worker: Discord's /showdol command, date-gated puzzles and game counts
 scripts/             Puzzle generation and curation, test and AI harnesses, bundle measurement
 public/puzzles/      Local copy of the daily puzzle files (git ignores it; served from KV)
 public/sprites/gen5/ Self-hosted Pokémon sprites and their species index

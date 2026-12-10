@@ -4,6 +4,7 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import type {BattleView} from '@/engine/view';
 import {loadPractice, stepPractice, writePractice, type PracticeRecord} from '@/game/practice';
 import {loadSave, writeSave, type Settings} from '@/game/storage';
+import {finishFields, track} from '@/game/track';
 import {BattleScreen} from '@/ui/BattleScreen';
 import {Footer, Nav} from '@/ui/Nav';
 import {ResultView} from '@/ui/ResultView';
@@ -34,7 +35,9 @@ export function Practice() {
   const onStep = useCallback(
     (view: BattleView, inputLog: string[]) => {
       const cur = recRef.current;
-      if (cur?.status === 'in_progress') commit(stepPractice(cur, view.result, view.turn, inputLog, new Date()));
+      if (cur?.status !== 'in_progress') return;
+      if (view.result) track(cur.battleSeed, {mode: 'practice', phase: 'finish', ...finishFields(view.result)});
+      commit(stepPractice(cur, view.result, view.turn, inputLog, new Date()));
     },
     [commit],
   );
@@ -61,6 +64,7 @@ export function Practice() {
       startedAt: new Date().toISOString(),
     };
     commit(next);
+    track(next.battleSeed, {mode: 'practice', phase: 'start'});
     battle.start({teams, battleSeed: next.battleSeed, aiSeed: next.aiSeed});
   }
 

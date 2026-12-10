@@ -1,6 +1,6 @@
 # Deploying
 
-The site is a static export: `pnpm build` writes everything to `out/`, and Cloudflare Workers serves those files as static assets (`wrangler.jsonc`). Requests for files never run code. The only Worker code (`src/cloudflare/worker.ts`) runs for `/discord/*`, where it answers Discord's `/showdol` command, and for `/puzzles/*`, where it serves daily puzzles from KV.
+The site is a static export: `pnpm build` writes everything to `out/`, and Cloudflare Workers serves those files as static assets (`wrangler.jsonc`). Requests for files never run code. The only Worker code (`src/cloudflare/worker.ts`) runs for `/discord/*`, where it answers Discord's `/showdol` command, for `/puzzles/*`, where it serves daily puzzles from KV, and for `/events`, where it counts games.
 
 ## GitHub Actions
 
@@ -27,6 +27,17 @@ Puzzle files live in the `PUZZLES` Workers KV namespace (bound in `wrangler.json
 Days through 2026-12-10 (`LEGACY_LAST_DAY` in `scripts/gen-puzzle.ts`) keep their original seeds, which only hash the date. Their files were public in the repo before the move. Later days mix in `SHOWDOL_PUZZLE_SECRET`, so their teams can't be regenerated from the code. The secret is in `.env.local`, which git ignores. Keep a copy in a password manager. Without it you can still serve and pull the files in KV, but you can't `--check` days after the cutoff or regenerate one if KV loses it.
 
 On a new machine, log in to Wrangler (`npx wrangler@4.168.0 login`), put the secret in `.env.local` and run `pnpm puzzles:pull`.
+
+## Game counts
+
+The browser sends an anonymous event to `/events` when a daily game, rematch or practice game starts and when it ends (`src/game/track.ts`; nothing is sent from `pnpm dev`). The Worker checks it against the schema in `src/game/events.ts` and writes it to the `showdol_events` dataset in Workers Analytics Engine, bound as `EVENTS` in `wrangler.jsonc`. Events carry no IP or player ID. `game` is a hash of that battle's random seed, so a start can be matched to its finish. Analytics Engine keeps data for 3 months.
+
+`pnpm stats:daily` prints starts, wins, losses, forfeits, abandons, par and rematches per puzzle, and practice games per UTC day. Takes `--days N` (default 14). It needs two values in `.env.local`:
+
+- `CLOUDFLARE_ACCOUNT_ID`: from the Cloudflare dashboard
+- `CLOUDFLARE_ANALYTICS_TOKEN`: a token with the **Account Analytics: Read** permission
+
+For other questions, query the [SQL API](https://developers.cloudflare.com/analytics/analytics-engine/sql-api/) directly. The columns are listed in `toDataPoint` in `src/game/events.ts`.
 
 ## Yearly puzzle refill
 

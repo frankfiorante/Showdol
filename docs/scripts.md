@@ -17,7 +17,13 @@ Run with `pnpm <script>`. CI runs `typecheck`, `daily:check`, `session:check`, `
 | --- | --- |
 | `pnpm daily:check` | Unit checks for dates, puzzle numbers, the save format, the daily lock, stats, share text and export/import (runs in a time zone with daylight saving time) |
 | `pnpm session:check` | Plays battles through `BattleSession` with a random player, checking invariants (including that the opponent's shown types match the real ones and its tooltip's Speed and ability estimates contain the real values) and resuming each one from a random save point. Uses the puzzles in `public/puzzles/`, with every fourth battle on freshly generated practice teams. Without that folder (as in CI) every battle uses practice teams. Takes `--n 300` and `--print` |
-| `pnpm worker:check` | Checks the Worker. Discord endpoint, with a throwaway key pair: signed pings and commands are answered, bad signatures get 401. Puzzles: days that have begun somewhere on Earth are served, later days get 404. Other paths go to the site |
+| `pnpm worker:check` | Checks the Worker. Discord endpoint, with a throwaway key pair: signed pings and commands are answered, bad signatures get 401. Puzzles: days that have begun somewhere on Earth are served, later days get 404. Events: valid ones are written in schema order, and bad or cross-site ones are rejected. Other paths go to the site |
+
+## Game counts
+
+| Command | What it does |
+| --- | --- |
+| `pnpm stats:daily` | Prints game counts from Analytics Engine: starts, wins, losses, forfeits, abandons, par and rematches per puzzle, and practice games per UTC day. Takes `--days N` (default 14, max 90). Needs `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_ANALYTICS_TOKEN` (see [Deploying](deploying.md#game-counts)) |
 
 ## Puzzles and the AI
 

@@ -19,6 +19,7 @@
     "daily:check": "TZ=America/Chicago tsx scripts/daily-check.ts",
     "ai:check": "tsx scripts/ai-check.ts",
     "worker:check": "tsx scripts/worker-check.ts",
+    "stats:daily": "tsx scripts/stats-daily.ts",
     "ai:watch": "tsx scripts/watch-battle.ts",
     "sprites:fetch": "tsx scripts/fetch-sprites.ts",
     "hints:gen": "tsx scripts/gen-hints.ts",

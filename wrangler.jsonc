@@ -1,5 +1,5 @@
 // The site is a static export served straight from out/. The Worker (src/cloudflare/worker.ts) only answers
-// Discord's /showdol command and serves puzzles from KV. Deployed by .github/workflows/deploy.yml.
+// Discord's /showdol command, serves puzzles from KV and counts game events in Analytics Engine. Deployed by .github/workflows/deploy.yml.
 {
   "name": "showdol",
   "compatibility_date": "2026-11-25",
@@ -10,6 +10,8 @@
   },
   // Cloudflare creates the DNS records and certificates for these on deploy.
   "kv_namespaces": [{"binding": "PUZZLES", "id": "6fb616d1687c428fb81f39ccecf85672"}],
+  // Read with `pnpm stats:daily` (docs/deploying.md).
+  "analytics_engine_datasets": [{"binding": "EVENTS", "dataset": "showdol_events"}],
   "routes": [
     {"pattern": "showdol.com", "custom_domain": true},
     {"pattern": "www.showdol.com", "custom_domain": true}
@@ -17,8 +19,8 @@
   "assets": {
     "directory": "./out",
     "binding": "ASSETS",
-    // Only Discord's endpoint and puzzles run code; every other path is a file.
-    "run_worker_first": ["/discord/*", "/puzzles/*"],
+    // Only Discord's endpoint, puzzles and game events run code; every other path is a file.
+    "run_worker_first": ["/discord/*", "/puzzles/*", "/events"],
     // /credits serves credits.html, and unknown paths get Next's 404 page.
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page"
