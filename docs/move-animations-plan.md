@@ -1,6 +1,6 @@
 # Move animations: build plan
 
-_Written Dec 12, 2026. Phase 1 done Dec 12, 2026; Phase 2 not started._
+_Written Dec 12, 2026. Phase 1 and Phase 2 done Dec 12, 2026; Phase 3 not started._
 
 Goal: play each turn back step by step, with small Showdown-like animations for moves. The attacker lunges or fires a type-colored orb, the target gets hit, HP drains in order, and switches and faints happen at the right moment. This plan is written for agents starting with no context, so each phase lists what to read, what to build and how to check it.
 
@@ -109,7 +109,7 @@ Each phase ends with typecheck, the checks and a Chrome test, then a pause for t
 - `session:check` treats Greninja-Bond and Rockruff-Dusk as their base species, because that's how the sim announces them.
 - Added: an **Animations** toggle in the battle header (the saved `animations` setting), a **Skip** button while a turn plays, and Escape or Space to skip. With the toggle off, the battle screen behaves exactly as it does with reduced motion, through the `.battle.still` rules in `globals.css`.
 
-### Phase 2: generic move effects (about 1.5–2 days)
+### Phase 2: generic move effects (done)
 
 5. **`MoveFx.tsx` and its CSS** for physical, special and status moves, plus the crit, super-effective, resisted, miss and immune modifiers.
 6. **Faint and switch-out** animations in `Sprite`/`Stage`, plus the HP bar transition.
@@ -117,6 +117,16 @@ Each phase ends with typecheck, the checks and a Chrome test, then a pause for t
 8. **Done when:**
    - Every move category and modifier above has been seen in Chrome at 390px width in light and dark mode. Use `pnpm ai:watch` or a practice game to find these cases.
    - On the Dev iPhone (Safari 15) nothing is broken and the colors show. Reduce Motion is on there, so force a frame from JS to see an effect (see the memory notes on testing).
+
+**How it differs from the plan above:**
+
+- `usePlayback` exposes `group` (the cue plus the zero-length events bundled with it) and `before` (the actives just before it) instead of `cue`. A move's crit, super-effective, resisted, miss and immune lines come before its damage line, so they land in the move's group.
+- Motion runs on the Web Animations API with pixel offsets measured at the start of the move; the look (shapes, colors, light and dark edges) is in `globals.css`. Positions come from layout offsets, not the sprite's box, so a slide-in or lunge still in progress can't throw the aim off (this was visible on Safari).
+- A failed move is marked `[still]` by the sim, so it plays no effect; the same goes for charge turns like Solar Beam's.
+- A status move aimed at the other side (Stealth Rock, Spikes, Leech Seed) puts the sparkles on the target. A physical move with no target only lunges.
+- Fainting and recalled Pokémon are drawn from `before` as a `.leaving` copy. A Pokémon sent out in place of a recalled one waits for it (`.after-recall`), so recall and send-out both fit the 400ms switch step.
+- The HP bar is keyed by Pokémon, so a switch-in shows its own HP at once instead of sliding from the previous one's.
+- A move event's type and category now come from the sim at the moment it logs `|move|`, not from end-of-turn state. Before, a Weather Ball used on the turn the rain stopped showed as Normal, and Aura Wheel used while Morpeko was Hangry showed as Electric. A foe's type-changing ability (Pixilate and the like) still stays hidden until it's revealed.
 
 ### Phase 3 (optional): per-type flavor (about 2–3 days)
 
