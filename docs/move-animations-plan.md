@@ -1,6 +1,6 @@
 # Move animations: build plan
 
-_Written Dec 12, 2026. Not started._
+_Written Dec 12, 2026. Phase 1 done Dec 12, 2026; Phase 2 not started._
 
 Goal: play each turn back step by step, with small Showdown-like animations for moves. The attacker lunges or fires a type-colored orb, the target gets hit, HP drains in order, and switches and faints happen at the right moment. This plan is written for agents starting with no context, so each phase lists what to read, what to build and how to check it.
 
@@ -89,7 +89,7 @@ These are generic, Showdown fallback-style effects, driven by `cue`, in a new `s
 
 Each phase ends with typecheck, the checks and a Chrome test, then a pause for the user's approval and a commit. Within a phase, the tasks marked (parallel) can go to separate agents once the shared types are in.
 
-### Phase 1: turn events and playback (about 3–4 days)
+### Phase 1: turn events and playback (done)
 
 1. **Types.** Add `TurnEvent` and `Frame` to `src/engine/view.ts`, and `events` to `StepResult` and to the worker's `step` message. Do this first, since every other task depends on it.
 2. **Engine** (parallel with 3). Build the events in `feedClient`, then add the frame-vs-view invariant and an event-count sanity check to `scripts/session-check.ts`. Done when `pnpm session:check` passes over all its battles and the text log is unchanged.
@@ -100,11 +100,20 @@ Each phase ends with typecheck, the checks and a Chrome test, then a pause for t
    - Resuming a saved game doesn't replay anything.
    - Reduced motion (emulate it in DevTools) shows the final state at once.
 
+**How it differs from the plan above:**
+
+- Heals also take 350ms, so a Leftovers heal doesn't land at the same moment as the hit before it.
+- Frames also carry `level`, `types` and `volatiles`. While playing, `BattleScreen` fills in the rest of each active Pokémon from the view, matched by name.
+- A Pokémon at 0 HP stays on screen until its `faint` line. The client marks it fainted on the damage line but only clears the slot on `faint`.
+- The layout holds still while a turn plays. Unplayed `LastTurn` lines and the switch prompt keep their space, and the stage can grow but not shrink until the turn ends. One known shift remains: a newly sent-out foe with a taller info box pushes things down once.
+- `session:check` treats Greninja-Bond and Rockruff-Dusk as their base species, because that's how the sim announces them.
+- Added: an **Animations** toggle in the battle header (the saved `animations` setting), a **Skip** button while a turn plays, and Escape or Space to skip. With the toggle off, the battle screen behaves exactly as it does with reduced motion, through the `.battle.still` rules in `globals.css`.
+
 ### Phase 2: generic move effects (about 1.5–2 days)
 
 5. **`MoveFx.tsx` and its CSS** for physical, special and status moves, plus the crit, super-effective, resisted, miss and immune modifiers.
 6. **Faint and switch-out** animations in `Sprite`/`Stage`, plus the HP bar transition.
-7. **Reduced-motion rules** for everything new, added to the existing `@media (prefers-reduced-motion: reduce)` blocks.
+7. **Reduced-motion rules** for everything new, added to the existing `@media (prefers-reduced-motion: reduce)` blocks and to the matching `.battle.still` rules next to them.
 8. **Done when:**
    - Every move category and modifier above has been seen in Chrome at 390px width in light and dark mode. Use `pnpm ai:watch` or a practice game to find these cases.
    - On the Dev iPhone (Safari 15) nothing is broken and the colors show. Reduce Motion is on there, so force a frame from JS to see an effect (see the memory notes on testing).
@@ -124,5 +133,5 @@ Each phase ends with typecheck, the checks and a Chrome test, then a pause for t
 
 ## Questions for the user before Phase 2
 
-- Should players be able to turn animations off (a setting next to the log toggle), or is reduced motion plus tap-to-skip enough?
-- Is the playback speed right? Check after Phase 1 by playing a few turns.
+- ~~Should players be able to turn animations off?~~ Yes: Phase 1 added the Animations toggle next to Log.
+- ~~Is the playback speed right? Check after Phase 1 by playing a few turns.~~ Yes, playback speed looks right.
