@@ -1,7 +1,7 @@
 'use client';
 
 import {useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode} from 'react';
-import type {BattleResult, BattleView, ConditionView, FrameMon, MoveOption, PokemonView, SideView, TurnEvent} from '@/engine/view';
+import type {BattleResult, BattleView, ConditionView, Frame, FrameMon, MoveOption, PokemonView, SideView, TurnEvent} from '@/engine/view';
 import {STATUS_LABELS, boostLabel, hpColor, hpPercent, typeVars} from './format';
 import {Sprite} from './Sprite';
 import {WithPokemonTip} from './PokemonTip';
@@ -11,6 +11,7 @@ import {ResultView} from './ResultView';
 import {ChevronLeft} from './Nav';
 import {ConditionBadge, conditionColors, conditionInfo} from './Conditions';
 import {usePlayback} from './usePlayback';
+import {MoveFx} from '@/ui/MoveFx';
 import {shareText} from '@/game/share';
 import type {Par} from '@/game/par';
 
@@ -48,7 +49,7 @@ export function BattleScreen(props: Props) {
     onChoose, onForfeit, onDone, onNewGame, rematch, onRematch,
   } = props;
   const playback = usePlayback(events, view, animations);
-  const {frame, playing, skip} = playback;
+  const {frame, group, before, playing, skip} = playback;
   useEffect(() => {
     if (!playing) return;
     const onKey = (e: KeyboardEvent) => {
@@ -89,7 +90,8 @@ export function BattleScreen(props: Props) {
           <button className="quiet" aria-expanded={logExpanded} aria-controls="battle-log" onClick={toggleLog}>Log</button>
         </div>
       </header>
-      <Stage view={view} foe={foe} me={me} playing={playing} onClickCapture={skipOnTap} />
+      <Stage view={view} foe={foe} me={me} playing={playing} group={group} exits={exitsOf(group, before, frame)}
+        onClickCapture={skipOnTap} />
       <LastTurn lines={latest} revealed={playback.revealed} stagger={!playback.played} onClickCapture={skipOnTap} />
       {view.result && !playing ? (
         <ResultPanel result={view.result} puzzleNumber={puzzleNumber} par={par} rematch={rematch} onDone={onDone}
@@ -265,11 +267,27 @@ function shownMon(side: SideView, mon: FrameMon | null): PokemonView | null {
   };
 }
 
-function Stage({view, foe, me, playing, onClickCapture}: {
+interface Exit {
+  mon: FrameMon;
+  how: 'faint' | 'switch';
+}
+
+// A Pokémon that faints or is switched out has already left the frame, so it's drawn from the one before.
+function exitsOf(group: TurnEvent[] | null, before: Frame | null, frame: Frame | null): Partial<Record<'me' | 'foe', Exit>> {
+  const cue = group?.[0];
+  if (!cue?.side || !before || !frame || (cue.kind !== 'faint' && cue.kind !== 'switch')) return {};
+  const mon = before[cue.side];
+  if (!mon || mon.name === frame[cue.side]?.name) return {};
+  return {[cue.side]: {mon, how: cue.kind}};
+}
+
+function Stage({view, foe, me, playing, group, exits, onClickCapture}: {
   view: BattleView;
   foe: PokemonView | null;
   me: PokemonView | null;
   playing: boolean;
+  group: TurnEvent[] | null;
+  exits: Partial<Record<'me' | 'foe', Exit>>;
   onClickCapture?: (e: React.MouseEvent) => void;
 }) {
   const ref = useRef<HTMLElement>(null);
@@ -287,29 +305,40 @@ function Stage({view, foe, me, playing, onClickCapture}: {
       <StageEffects field={view.field} />
       <div className="stage-row foe-row">
         <InfoBox side={view.foe} active={foe} foe />
-        <div className="platform">
+        <div className="platform" data-side="foe">
           <PlatformEffects side={view.foe} />
+          {exits.foe && <Leaving key={`${exits.foe.how}-${exits.foe.mon.name}`} exit={exits.foe} />}
           {foe && (
             <WithPokemonTip p={foe} foe tapToggle tabIndex={0} role="button" aria-label={`Details: opposing ${foe.species}`}>
               <Sprite key={`foe-${foe.name}`} species={foe.species} size={96} type={foe.types[0]}
-                hp={foe.hp} enter="foe" tera={foe.terastallized} substitute={hasSub(foe)} />
+                hp={foe.hp} enter="foe" afterRecall={exits.foe?.how === 'switch'} tera={foe.terastallized} substitute={hasSub(foe)} />
             </WithPokemonTip>
           )}
         </div>
       </div>
       <div className="stage-row me-row">
-        <div className="platform">
+        <div className="platform" data-side="me">
           <PlatformEffects side={view.me} />
+          {exits.me && <Leaving key={`${exits.me.how}-${exits.me.mon.name}`} exit={exits.me} back />}
           {me && (
             <WithPokemonTip p={me} tapToggle tabIndex={0} role="button" aria-label={`Details: your ${me.species}`}>
               <Sprite key={`me-${me.name}`} species={me.disguise ?? me.species} size={112} back type={me.types[0]}
-                hp={me.hp} enter="me" tera={me.terastallized} substitute={hasSub(me)} />
+                hp={me.hp} enter="me" afterRecall={exits.me?.how === 'switch'} tera={me.terastallized} substitute={hasSub(me)} />
             </WithPokemonTip>
           )}
         </div>
         <InfoBox side={view.me} active={me} />
       </div>
+      <MoveFx group={group} playing={playing} />
     </section>
+  );
+}
+
+function Leaving({exit: {mon, how}, back}: {exit: Exit; back?: boolean}) {
+  return (
+    <span className={`leaving ${how}`} aria-hidden>
+      <Sprite species={mon.species} size={back ? 112 : 96} back={back} type={mon.types[0]} />
+    </span>
   );
 }
 
@@ -345,7 +374,7 @@ function ActiveDetails({p, foe}: {p: PokemonView; foe?: boolean}) {
         <span className="muted tiny">L{p.level}</span>
         {p.status && <span className={`status ${p.status}`}>{STATUS_LABELS[p.status] ?? p.status}</span>}
       </div>
-      <HpBar hp={p.hp} maxhp={p.maxhp} />
+      <HpBar key={p.name} hp={p.hp} maxhp={p.maxhp} />
       <div className="mon-line">
         <span className="hp-text">{foe ? `${Math.ceil(pct)}%` : `${p.hp} / ${p.maxhp}`}</span>
         {Object.entries(p.boosts).map(([k, v]) => (

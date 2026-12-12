@@ -1,6 +1,6 @@
 'use client';
 
-import {useCallback, useEffect, useState, useSyncExternalStore} from 'react';
+import {useCallback, useEffect, useMemo, useState, useSyncExternalStore} from 'react';
 import type {BattleView, Frame, FrameMon, PokemonView, TurnEvent} from '@/engine/view';
 
 const DURATION: Partial<Record<TurnEvent['kind'], number>> = {move: 500, damage: 350, heal: 350, faint: 400, switch: 400};
@@ -19,7 +19,10 @@ interface Run {
 export interface Playback {
   /** The actives to draw, or null when idle and the screen shows the view. */
   frame: Frame | null;
-  cue: TurnEvent | null;
+  /** The event playing now and the zero-length ones bundled with it (a move's crit, miss, ...). */
+  group: TurnEvent[] | null;
+  /** The actives just before `group`, so a fainting or switched-out Pokémon can still be drawn leaving. */
+  before: Frame | null;
   /** How many of the step's log lines to show while playing. */
   revealed: number | undefined;
   playing: boolean;
@@ -58,8 +61,8 @@ function advance(run: Run): Run | null {
   return {...run, from, pos, wait: duration(run.events[from])};
 }
 
-function currentFrame(run: Run): Frame {
-  for (let i = run.pos; i >= 0; i--) {
+function frameAt(run: Run, pos: number): Frame {
+  for (let i = pos; i >= 0; i--) {
     const frame = run.events[i].frame;
     if (frame) return frame;
   }
@@ -89,9 +92,11 @@ export function usePlayback(events: TurnEvent[], view: BattleView | null, enable
   }, [run]);
 
   const skip = useCallback(() => setRun(null), []);
+  const group = useMemo(() => (run && run.from >= 0 ? run.events.slice(run.from, run.pos + 1) : null), [run]);
   return {
-    frame: run && currentFrame(run),
-    cue: run && run.from >= 0 ? run.events[run.from] : null,
+    frame: run && frameAt(run, run.pos),
+    group,
+    before: run && frameAt(run, run.from - 1),
     revealed: run ? (run.pos >= 0 ? run.events[run.pos].logEnd : 0) : undefined,
     playing: !!run,
     played,

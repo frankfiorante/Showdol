@@ -131,9 +131,19 @@ button.danger { background: var(--foe); border-color: var(--foe); color: #fff; }
 @keyframes hit { 0%, 100% { opacity: 1; } 20%, 60% { opacity: 0.2; } 40%, 80% { opacity: 1; } }
 .sprite.enter-foe { animation: enter-foe .35s ease-out; }
 .sprite.enter-me { animation: enter-me .35s ease-out; }
+/* Recall and send-out together fit the playback's 400ms switch step. */
+.sprite.after-recall { animation-duration: .25s; animation-delay: .15s; animation-fill-mode: backwards; }
 .sprite.hit { animation: hit .45s linear; }
 @keyframes sub-in { from { opacity: 0; scale: .6; } }
 .sprite.substitute:not(.enter-foe):not(.enter-me) { animation: sub-in .25s ease-out; }
+.platform > .leaving { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; display: flex; justify-content: center; pointer-events: none; }
+.leaving.faint { overflow: hidden; }
+.leaving.faint > .sprite { animation: faint-out .38s ease-in forwards; }
+.foe-row .leaving.switch > .sprite { animation: recall-foe .15s ease-in forwards; }
+.me-row .leaving.switch > .sprite { animation: recall-me .15s ease-in forwards; }
+@keyframes faint-out { to { opacity: 0; translate: 0 100%; } }
+@keyframes recall-foe { to { opacity: 0; translate: 24px -6px; scale: .8; } }
+@keyframes recall-me { to { opacity: 0; translate: -24px 6px; scale: .8; } }
 
 .home { display: flex; flex-direction: column; gap: 7px; margin-top: 7px; }
 .puzzle-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
@@ -202,7 +212,20 @@ button.danger { background: var(--foe); border-color: var(--foe); color: #fff; }
   border-radius: 14px; background: var(--you-ground);
 }
 .ground { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
-.stage > :not(.fx):not(.ground) { position: relative; z-index: 1; }
+.stage > :not(.fx):not(.ground):not(.move-fx) { position: relative; z-index: 1; }
+.move-fx { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.move-fx > div { position: absolute; pointer-events: none; --fx-edge: var(--c-dark); --fx-core: var(--c-light); }
+.move-fx svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.move-fx path { fill: var(--c); stroke: var(--fx-edge); stroke-width: 3.5; stroke-linejoin: round; }
+.move-fx path.core { fill: var(--fx-core); stroke: none; }
+.fx-sparkle path { fill: var(--fx-core); stroke: var(--c); stroke-width: 6; }
+.fx-orb { border-radius: 50%; background: radial-gradient(circle at 42% 40%, #fff 0 20%, var(--c) 52%, var(--c-fade) 72%); }
+.fx-flash { border-radius: 50%; background: radial-gradient(circle, #fff 0 35%, rgba(255, 255, 255, 0) 70%); }
+.fx-ring { border-radius: 50%; border: 3px solid var(--c); box-shadow: 0 0 8px var(--c), inset 0 0 8px var(--c); }
+@media (prefers-color-scheme: dark) {
+  .move-fx > div { --fx-edge: var(--c-light); --fx-core: #ffffff; }
+  .fx-ring { border-color: var(--c-light); }
+}
 .stage-row { display: grid; gap: 6px; }
 .foe-row { grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
 .me-row { grid-template-columns: auto minmax(0, 1fr); align-items: end; }
@@ -248,7 +271,7 @@ button.danger { background: var(--foe); border-color: var(--foe); color: #fff; }
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
 }
 .hpbar { height: 6px; margin: 3px 0 2px; border-radius: 99px; background: var(--track); overflow: hidden; }
-.hpbar > div { height: 100%; transition: width .6s ease, background-color .6s ease; }
+.hpbar > div { height: 100%; transition: width .3s ease-out, background-color .3s ease-out; }
 .hp-text { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 12px; }
 .mon-types { display: inline-flex; gap: 3px; margin-left: auto; }
 .side-conds { margin-top: 4px; }
@@ -502,10 +525,12 @@ textarea.code { margin: 8px 0; }
 @media (prefers-reduced-motion: reduce) {
   .sprite.enter-foe, .sprite.enter-me, .sprite.hit, .sprite.substitute, .reveal, .tera-sheen, .tera-gem { animation: none; }
   .hpbar > div, .disclosure summary::after { transition: none; }
+  .move-fx, .leaving { display: none; }
 }
 /* The battle's Animations toggle, switched off: the same as reduced motion. */
 .battle.still :is(.sprite.enter-foe, .sprite.enter-me, .sprite.hit, .sprite.substitute, .reveal, .tera-sheen, .tera-gem) { animation: none; }
 .battle.still .hpbar > div { transition: none; }
+.battle.still :is(.move-fx, .leaving) { display: none; }
 
 /* --c is the condition's color; --c-bg and --c-line are translucent versions of it. */
 .cond {

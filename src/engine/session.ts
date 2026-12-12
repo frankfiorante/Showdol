@@ -6,7 +6,7 @@ import {Protocol} from '@pkmn/protocol';
 import {LogFormatter} from '@pkmn/view';
 import {FORMAT} from './puzzle';
 import type {BotRequest} from './random-bot';
-import {moveTyping} from './move-type';
+import {moveTyping, type MoveTyping} from './move-type';
 import {effectiveness, type EffectivenessTarget} from './effectiveness';
 import {
   applyModifiers, fieldAbilityModifiers, modifiedStats, movePower, statModifiers,
@@ -60,6 +60,8 @@ export class BattleSession {
   private readonly playerSets: ReturnType<typeof Teams.unpack> & object;
   private cursor = 0;
   private lastFrame = '';
+  /** Each `|move|` line's typing, in log order, taken when the sim logged it. */
+  private readonly usedMoves: {typing: MoveTyping; withoutAbility?: MoveTyping}[] = [];
   private forfeited = false;
   /** Every choice in order, as `>p1 move 1` lines. */
   readonly inputLog: string[] = [];
@@ -72,9 +74,34 @@ export class BattleSession {
     this.sim = new Battle({formatid: FORMAT as never, seed: init.battleSeed as PRNGSeed});
     this.client = new ClientBattle(gens, 'p1' as never, this.playerSets as never);
     this.formatter = new LogFormatter('p1', this.client);
+    this.recordUsedMoves();
     this.sim.setPlayer('p1', {name: PLAYER, team: init.playerTeam});
     this.sim.setPlayer('p2', {name: AI, team: init.aiTeam});
     if (init.inputLog) this.replay(init.inputLog);
+  }
+
+  // Weather, Tera and the user's ability can change a move's type, and the sim has the result only
+  // while the move is being used: by the time a turn is fed to the client, the weather may have ended.
+  private recordUsedMoves() {
+    const addMove = this.sim.addMove.bind(this.sim);
+    this.sim.addMove = (...args: Parameters<Battle['addMove']>) => {
+      if (args[0] === 'move') this.usedMoves.push(this.usedMoveTyping(args[1] as unknown as SimPokemon));
+      addMove(...args);
+    };
+  }
+
+  private usedMoveTyping(user: SimPokemon): {typing: MoveTyping; withoutAbility?: MoveTyping} {
+    const move = this.sim.activeMove;
+    if (!move) return {typing: {type: '???', category: 'Status'}};
+    const typing = {type: move.type, category: move.category};
+    // In case the foe's ability is still unknown when the line reaches the client.
+    const abilityTypes = user.side.n === 1 && !!(user.getAbility() as {onModifyType?: unknown}).onModifyType;
+    if (!abilityTypes) return {typing};
+    try {
+      return {typing, withoutAbility: moveTyping(this.sim, user, move.id, {ignoreAbility: true})};
+    } catch {
+      return {typing};
+    }
   }
 
   /** Re-applies saved choices without asking the AI again. */
@@ -180,7 +207,7 @@ export class BattleSession {
     if (cmd === 'move') {
       const flags = {still: !!kwArgs.still, miss: !!kwArgs.miss, notarget: !!kwArgs.notarget};
       return {
-        kind: 'move', side: sideOf(ident), target: sideOf(args[3]), move: args[2], ...this.loggedMoveTyping(ident, args[2]),
+        kind: 'move', side: sideOf(ident), target: sideOf(args[3]), move: args[2], ...this.loggedMoveTyping(ident),
         ...Object.fromEntries(Object.entries(flags).filter(([, on]) => on)),
       };
     }
@@ -199,21 +226,13 @@ export class BattleSession {
     return !!before && !!now && now.hp / now.maxhp > before.hp / before.maxhp;
   }
 
-  // The sim has already played the whole turn, so this types the move from end-of-turn state (Tera has
-  // happened by then). An unrevealed foe ability is left out, as in the move list.
-  private loggedMoveTyping(ident: string, name: string): Pick<TurnEvent, 'type' | 'category'> {
-    const move = Dex.moves.get(name);
-    if (!move.exists) return {type: '???', category: 'Status'};
-    const n = ident.startsWith('p1') ? 0 : 1;
+  // An unrevealed foe ability is left out, as in the move list.
+  private loggedMoveTyping(ident: string): Pick<TurnEvent, 'type' | 'category'> {
+    const used = this.usedMoves.shift();
+    if (!used) return {type: '???', category: 'Status'};
     const user = this.client.getPokemon(ident as never);
-    const simMon = user && this.sim.sides[n].pokemon.find(mon => `p${n + 1}: ${mon.name}` === user.originalIdent);
-    if (!user || !simMon) return {type: move.type, category: move.category};
-    const ignoreAbility = n === 1 && !abilityName(user.ability, user.speciesForme);
-    try {
-      return moveTyping(this.sim, simMon, move.id, {ignoreAbility});
-    } catch {
-      return {type: move.type, category: move.category};
-    }
+    const unknownAbility = !!user && ident.startsWith('p2') && !abilityName(user.ability, user.speciesForme);
+    return unknownAbility && used.withoutAbility ? used.withoutAbility : used.typing;
   }
 
   private frame(): Frame {

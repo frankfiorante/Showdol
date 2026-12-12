@@ -17,18 +17,21 @@ interface Props {
   fainted?: boolean;
   /** Slide in once when mounted (the caller keys it by Pokémon, so a switch-in remounts it). */
   enter?: 'foe' | 'me';
+  /** Replacing a Pokémon that's being recalled: the slide-in waits for it and is quicker. */
+  afterRecall?: boolean;
   tera?: string;
   substitute?: boolean;
   className?: string;
 }
 
-export function Sprite({species, size = 96, back, type, hp, fainted, enter, tera, substitute, className = ''}: Props) {
+export function Sprite({species, size = 96, back, type, hp, fainted, enter, afterRecall, tera, substitute, className = ''}: Props) {
   const index = useSpriteIndex();
   // Per URL, so a form change with a working sprite recovers from an earlier broken one.
   const [brokenUrl, setBrokenUrl] = useState<string | null>(null);
   // Cleared when the slide-in ends: the hit flash swaps `animation`, and putting the
   // entrance class back afterwards would replay it.
   const [entering, setEntering] = useState(!!enter);
+  const [recalling] = useState(afterRecall);
   const [hit, setHit] = useState(false);
   const lastHp = useRef(hp);
 
@@ -42,7 +45,7 @@ export function Sprite({species, size = 96, back, type, hp, fainted, enter, tera
     lastHp.current = hp;
   }, [hp]);
 
-  const enterClass = enter && entering ? `enter-${enter}` : '';
+  const enterClass = enter && entering ? `enter-${enter} ${recalling ? 'after-recall' : ''}` : '';
   const classes = `sprite ${back ? 'back' : ''} ${hit ? 'hit' : ''} ${fainted ? 'fainted' : ''} ${enterClass} ${className}`;
   const style = {width: size, height: size};
   const onAnimationEnd = (e: React.AnimationEvent) => {
