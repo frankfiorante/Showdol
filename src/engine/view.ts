@@ -137,3 +137,46 @@ export interface BattleView {
   prompt: Prompt | null;
   result: BattleResult | null;
 }
+
+/** An active Pokémon as it looks at one moment of a turn's playback. */
+export interface FrameMon {
+  name: string;
+  /** As drawn: the disguise while Illusion holds. */
+  species: string;
+  level: number;
+  types: string[];
+  /** For the foe: percent, with maxhp 100. */
+  hp: number;
+  maxhp: number;
+  status?: string;
+  fainted: boolean;
+  terastallized?: string;
+  boosts: Record<string, number>;
+  volatiles: ConditionView[];
+}
+
+export interface Frame {
+  me: FrameMon | null;
+  foe: FrameMon | null;
+}
+
+export type TurnEventKind =
+  | 'move' | 'damage' | 'heal' | 'switch' | 'faint' | 'status' | 'boost' | 'miss' | 'crit'
+  | 'supereffective' | 'resisted' | 'immune' | 'tera' | 'sub' | 'other';
+
+export interface TurnEvent {
+  kind: TurnEventKind;
+  /** Whose Pokémon it's about. */
+  side?: 'me' | 'foe';
+  target?: 'me' | 'foe';
+  move?: string;
+  type?: string;
+  category?: MoveOption['category'];
+  still?: boolean;
+  miss?: boolean;
+  notarget?: boolean;
+  /** Both actives after this event, when it changed what's on screen. */
+  frame?: Frame;
+  /** How many of the step's log lines exist once this event has happened. */
+  logEnd: number;
+}

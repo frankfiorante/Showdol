@@ -1,0 +1,99 @@
+'use client';
+
+import {useCallback, useEffect, useState, useSyncExternalStore} from 'react';
+import type {BattleView, Frame, FrameMon, PokemonView, TurnEvent} from '@/engine/view';
+
+const DURATION: Partial<Record<TurnEvent['kind'], number>> = {move: 500, damage: 350, heal: 350, faint: 400, switch: 400};
+const duration = (e: TurnEvent) => DURATION[e.kind] ?? 0;
+
+interface Run {
+  events: TurnEvent[];
+  start: Frame;
+  /** The current group of events: its first (the cue) and last index. */
+  from: number;
+  pos: number;
+  /** How long the current group shows before the next one. */
+  wait: number;
+}
+
+export interface Playback {
+  /** The actives to draw, or null when idle and the screen shows the view. */
+  frame: Frame | null;
+  cue: TurnEvent | null;
+  /** How many of the step's log lines to show while playing. */
+  revealed: number | undefined;
+  playing: boolean;
+  /** Whether the current step was played back (so its lines skip the stagger). */
+  played: boolean;
+  skip: () => void;
+}
+
+const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
+
+function subscribeReducedMotion(onChange: () => void) {
+  const query = window.matchMedia(REDUCED_MOTION);
+  query.addEventListener('change', onChange);
+  return () => query.removeEventListener('change', onChange);
+}
+
+const useReducedMotion = () =>
+  useSyncExternalStore(subscribeReducedMotion, () => window.matchMedia(REDUCED_MOTION).matches, () => false);
+
+function frameMon(p: PokemonView | null): FrameMon | null {
+  if (!p) return null;
+  const {name, level, types, hp, maxhp, status, fainted, terastallized, boosts, volatiles} = p;
+  return {name, species: p.disguise ?? p.species, level, types, hp, maxhp, status, fainted, terastallized, boosts, volatiles};
+}
+
+const frameOf = (view: BattleView | null): Frame =>
+  ({me: frameMon(view?.me.active ?? null), foe: frameMon(view?.foe.active ?? null)});
+
+/** The next group: one event plus the zero-length ones that follow it. */
+function advance(run: Run): Run | null {
+  const last = run.events.length - 1;
+  if (run.pos >= last) return null;
+  const from = run.pos + 1;
+  let pos = from;
+  while (pos < last && duration(run.events[pos + 1]) === 0) pos++;
+  return {...run, from, pos, wait: duration(run.events[from])};
+}
+
+function currentFrame(run: Run): Frame {
+  for (let i = run.pos; i >= 0; i--) {
+    const frame = run.events[i].frame;
+    if (frame) return frame;
+  }
+  return run.start;
+}
+
+// Starts from the view shown before the step arrived, so the first render after it already shows the old state.
+export function usePlayback(events: TurnEvent[], view: BattleView | null): Playback {
+  const reduced = useReducedMotion();
+  const [seen, setSeen] = useState({events, view});
+  const [run, setRun] = useState<Run | null>(null);
+  const [played, setPlayed] = useState(false);
+  if (seen.events !== events || seen.view !== view) {
+    setSeen({events, view});
+    if (seen.events !== events) {
+      const play = events.length > 0 && !reduced;
+      setPlayed(play);
+      setRun(play ? {events, start: frameOf(seen.view), from: -1, pos: -1, wait: 0} : null);
+    }
+  }
+
+  useEffect(() => {
+    if (!run) return;
+    const timer = setTimeout(() => setRun(advance(run)), run.wait);
+    return () => clearTimeout(timer);
+  }, [run]);
+
+  const skip = useCallback(() => setRun(null), []);
+  return {
+    frame: run && currentFrame(run),
+    cue: run && run.from >= 0 ? run.events[run.from] : null,
+    revealed: run ? (run.pos >= 0 ? run.events[run.pos].logEnd : 0) : undefined,
+    playing: !!run,
+    played,
+    skip,
+  };
+}

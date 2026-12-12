@@ -2,7 +2,7 @@
 
 import {useCallback, useEffect, useRef, useState} from 'react';
 import type {TeamSeeds} from '@/engine/practice-teams';
-import type {BattleView} from '@/engine/view';
+import type {BattleView, TurnEvent} from '@/engine/view';
 import type {FromWorker, ToWorker} from '@/worker/protocol';
 
 export interface BattleState {
@@ -10,6 +10,8 @@ export interface BattleState {
   log: string[];
   /** Lines added by the most recent step (what just happened). */
   latest: string[];
+  /** What happened in `latest`, for playback. Empty for a resumed game's first step. */
+  events: TurnEvent[];
   /** True while the worker is computing (starting, or resolving a choice). */
   pending: boolean;
   /** Last refused choice, shown briefly. */
@@ -30,7 +32,7 @@ export interface StartArgs {
   inputLog?: string[];
 }
 
-const IDLE: BattleState = {view: null, log: [], latest: [], pending: false, notice: null, error: null};
+const IDLE: BattleState = {view: null, log: [], latest: [], events: [], pending: false, notice: null, error: null};
 
 const isTurnHeader = (line: string) => /^== Turn \d+ ==$/.test(line);
 
@@ -54,6 +56,7 @@ export function useBattle(onStep: (view: BattleView, inputLog: string[]) => void
   const [state, setState] = useState<BattleState>(IDLE);
   /** The caller waiting on `generateTeams`, if any. */
   const teamsRef = useRef<{resolve: (t: PackedTeams) => void; reject: (e: Error) => void} | null>(null);
+  const resumingRef = useRef(false);
 
   useEffect(() => () => workerRef.current?.terminate(), []);
 
@@ -69,7 +72,11 @@ export function useBattle(onStep: (view: BattleView, inputLog: string[]) => void
           if (data.type === 'teams') waiting?.resolve({player: data.player, ai: data.ai});
           else waiting?.reject(new Error(data.message));
         }
-        if (data.type === 'step') onStepRef.current(data.view, data.inputLog);
+        const resumed = data.type === 'step' && resumingRef.current;
+        if (data.type === 'step') {
+          resumingRef.current = false;
+          onStepRef.current(data.view, data.inputLog);
+        }
         setState(s => {
           switch (data.type) {
             case 'teams':
@@ -77,7 +84,10 @@ export function useBattle(onStep: (view: BattleView, inputLog: string[]) => void
             case 'step':
               // A resumed game's first step carries the whole log; show only its last turn.
               const latest = s.log.length ? data.log : lastTurn(data.log);
-              return {...s, view: data.view, log: [...s.log, ...data.log], latest, pending: false, notice: null};
+              return {
+                ...s, view: data.view, log: [...s.log, ...data.log], latest, events: resumed ? [] : data.events,
+                pending: false, notice: null,
+              };
             case 'invalid':
               return {...s, view: data.view ?? s.view, pending: false, notice: data.message};
             case 'error':
@@ -100,6 +110,7 @@ export function useBattle(onStep: (view: BattleView, inputLog: string[]) => void
   const start = useCallback(
     ({teams, battleSeed, aiSeed, inputLog}: StartArgs) => {
       setState({...IDLE, pending: true});
+      resumingRef.current = !!inputLog?.length;
       send({type: 'start', playerTeam: teams.player, aiTeam: teams.ai, battleSeed, aiSeed, inputLog});
     },
     [send],

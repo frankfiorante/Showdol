@@ -14,7 +14,10 @@ import {
 } from './modifiers';
 import {decisionSeed, type Opponent} from './opponent';
 import {heuristicOpponent} from '@/ai/heuristic';
-import type {BattleResult, BattleView, ConditionView, MoveOption, PokemonView, Prompt, SideView, SpeedEstimate, SwitchOption} from './view';
+import type {
+  BattleResult, BattleView, ConditionView, Frame, FrameMon, MoveOption, PokemonView, Prompt, SideView, SpeedEstimate,
+  SwitchOption, TurnEvent, TurnEventKind,
+} from './view';
 
 export type {Opponent} from './opponent';
 
@@ -33,6 +36,8 @@ export interface StepResult {
   view: BattleView;
   /** Formatted log text added since the previous step. */
   log: string[];
+  /** What happened in those lines, in order, for playback. */
+  events: TurnEvent[];
 }
 
 export class ChoiceError extends Error {}
@@ -54,6 +59,7 @@ export class BattleSession {
   private aiDecisions = 0;
   private readonly playerSets: ReturnType<typeof Teams.unpack> & object;
   private cursor = 0;
+  private lastFrame = '';
   private forfeited = false;
   /** Every choice in order, as `>p1 move 1` lines. */
   readonly inputLog: string[] = [];
@@ -137,28 +143,99 @@ export class BattleSession {
     if (!this.sim.ended && !this.needsChoice(0)) {
       throw new Error(`Battle stalled on turn ${this.sim.turn}`);
     }
-    const log = this.feedClient();
-    return {view: this.view(), log};
+    const {log, events} = this.feedClient();
+    return {view: this.view(), log, events};
   }
 
   /** Feeds new sim output (player's channel only) to the client and formatter. */
-  private feedClient(): string[] {
+  private feedClient(): {log: string[]; events: TurnEvent[]} {
     const fresh = this.sim.log.slice(this.cursor);
     this.cursor = this.sim.log.length;
     const lines = extractChannelMessages(fresh.join('\n'), [1])[1];
-    const out: string[] = [];
+    let out = '';
+    const events: TurnEvent[] = [];
     for (const line of lines) {
       const {args, kwArgs} = Protocol.parseBattleLine(line);
       const text = this.formatter.formatText(args as never, kwArgs as never);
-      if (text) out.push(text);
+      if (text) out += text;
       this.client.add(args as never, kwArgs as never);
       if (args[0] === 'upkeep') this.dropFizzledFutureAttacks();
+      const event = this.turnEvent(args as string[], kwArgs as Record<string, unknown>);
+      const frame = this.frame();
+      const key = JSON.stringify(frame);
+      const changed = key !== this.lastFrame;
+      this.lastFrame = key;
+      if (!event && !changed) continue;
+      events.push({...(event ?? {kind: 'other'}), ...(changed && {frame}), logEnd: splitLog(out).length});
     }
     // The client never gets |request| data: the player's side comes straight from the sim, and a client that's a
     // pure function of the log formats a resumed battle exactly like a live one.
-    const formatted = out.join('').split('\n').filter(l => l.trim() !== '');
+    const formatted = splitLog(out);
     this.log.push(...formatted);
-    return formatted;
+    return {log: formatted, events};
+  }
+
+  private turnEvent(args: string[], kwArgs: Record<string, unknown>): Omit<TurnEvent, 'logEnd'> | null {
+    const [cmd, ident] = args;
+    if (cmd === 'move') {
+      const flags = {still: !!kwArgs.still, miss: !!kwArgs.miss, notarget: !!kwArgs.notarget};
+      return {
+        kind: 'move', side: sideOf(ident), target: sideOf(args[3]), move: args[2], ...this.loggedMoveTyping(ident, args[2]),
+        ...Object.fromEntries(Object.entries(flags).filter(([, on]) => on)),
+      };
+    }
+    if (cmd === '-miss') return {kind: 'miss', side: sideOf(ident), target: sideOf(args[2])};
+    if ((cmd === '-start' || cmd === '-end' || cmd === '-activate') && /Substitute$/.test(args[2] ?? '')) {
+      return {kind: 'sub', side: sideOf(ident)};
+    }
+    if (cmd === '-sethp') return {kind: this.hpRose(ident) ? 'heal' : 'damage', side: sideOf(ident)};
+    const kind = EVENT_KINDS[cmd];
+    return kind ? {kind, side: sideOf(ident)} : null;
+  }
+
+  private hpRose(ident: string) {
+    const before = (JSON.parse(this.lastFrame || 'null') as Frame | null)?.[sideOf(ident) ?? 'me'];
+    const now = this.client.getPokemon(ident as never);
+    return !!before && !!now && now.hp / now.maxhp > before.hp / before.maxhp;
+  }
+
+  // The sim has already played the whole turn, so this types the move from end-of-turn state (Tera has
+  // happened by then). An unrevealed foe ability is left out, as in the move list.
+  private loggedMoveTyping(ident: string, name: string): Pick<TurnEvent, 'type' | 'category'> {
+    const move = Dex.moves.get(name);
+    if (!move.exists) return {type: '???', category: 'Status'};
+    const n = ident.startsWith('p1') ? 0 : 1;
+    const user = this.client.getPokemon(ident as never);
+    const simMon = user && this.sim.sides[n].pokemon.find(mon => `p${n + 1}: ${mon.name}` === user.originalIdent);
+    if (!user || !simMon) return {type: move.type, category: move.category};
+    const ignoreAbility = n === 1 && !abilityName(user.ability, user.speciesForme);
+    try {
+      return moveTyping(this.sim, simMon, move.id, {ignoreAbility});
+    } catch {
+      return {type: move.type, category: move.category};
+    }
+  }
+
+  private frame(): Frame {
+    return {me: this.frameMon(this.client.p1.active[0]), foe: this.frameMon(this.client.p2.active[0])};
+  }
+
+  private frameMon(p: ClientPokemon | null | undefined): FrameMon | null {
+    if (!p) return null;
+    const species = p.volatiles.transform && p.fainted ? p.baseSpeciesForme : p.speciesForme;
+    return {
+      name: p.name,
+      species,
+      level: p.level,
+      types: this.foeTypes(p, species),
+      hp: p.hp,
+      maxhp: p.maxhp,
+      status: p.status || undefined,
+      fainted: p.fainted,
+      terastallized: p.terastallized || undefined,
+      boosts: nonZero(p.boosts as Record<string, number>),
+      volatiles: volatiles(p),
+    };
   }
 
   // A future attack whose target fainted or was its user gets a -hint, never an -end, and the
@@ -486,6 +563,23 @@ export class BattleSession {
     };
   }
 }
+
+const splitLog = (text: string) => text.split('\n').filter(l => l.trim() !== '');
+
+const sideOf = (ident?: string): TurnEvent['side'] =>
+  ident?.startsWith('p1') ? 'me' : ident?.startsWith('p2') ? 'foe' : undefined;
+
+const BOOST_COMMANDS = [
+  '-boost', '-unboost', '-setboost', '-swapboost', '-copyboost', '-clearboost', '-clearallboost',
+  '-clearpositiveboost', '-clearnegativeboost', '-invertboost',
+];
+const EVENT_KINDS: Record<string, TurnEventKind> = {
+  switch: 'switch', drag: 'switch', replace: 'switch', faint: 'faint',
+  '-damage': 'damage', '-heal': 'heal', '-status': 'status', '-curestatus': 'status',
+  '-crit': 'crit', '-supereffective': 'supereffective', '-resisted': 'resisted', '-immune': 'immune',
+  '-terastallize': 'tera',
+  ...Object.fromEntries(BOOST_COMMANDS.map(c => [c, 'boost' as const])),
+};
 
 // When Illusion breaks, the client keeps a stale entry for the disguise (with Zoroark's HP and Tera).
 // The real one is always tracked later, so keep the last entry per name.

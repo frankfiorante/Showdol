@@ -115,6 +115,7 @@ export function Practice() {
           view={battle.view}
           log={battle.log}
           latest={battle.latest}
+          events={battle.events}
           logExpanded={settings.logExpanded}
           onToggleLog={() => {
             // Settings live in the daily save, shared with the home page.

@@ -6,7 +6,7 @@ import type {FromWorker, ToWorker} from './protocol';
 let session: BattleSession | null = null;
 const post = (msg: FromWorker) => self.postMessage(msg);
 const sendStep = (step: StepResult) =>
-  post({type: 'step', view: step.view, log: step.log, inputLog: session!.inputLog});
+  post({type: 'step', view: step.view, log: step.log, events: step.events, inputLog: session!.inputLog});
 
 self.onmessage = async (e: MessageEvent<ToWorker>) => {
   const msg = e.data;

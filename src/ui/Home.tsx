@@ -257,6 +257,7 @@ export function Home() {
           view={battle.view}
           log={battle.log}
           latest={battle.latest}
+          events={battle.events}
           logExpanded={save.settings.logExpanded}
           onToggleLog={() => {
             const latest = loadSave();
