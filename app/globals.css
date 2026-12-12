@@ -186,7 +186,10 @@ button.danger { background: var(--foe); border-color: var(--foe); color: #fff; }
 .battle-main { max-width: 640px; padding: 0 10px 3px; }
 .battle { display: flex; flex-direction: column; gap: 6px; min-height: calc(100vh - 3px); min-height: calc(100dvh - 3px); }
 .battle > * { min-width: 0; }
-.battle-head { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; }
+.battle-head { display: grid; grid-template-columns: 64px minmax(0, 1fr) 64px; align-items: center; }
+.battle-head-tools { display: flex; justify-content: flex-end; align-items: center; }
+.battle-head-tools .icon-btn { width: 40px; }
+.battle-head-tools .icon-btn[aria-pressed="false"] { color: var(--muted); }
 .battle-title { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; padding-top: 3px; }
 .battle-head h1 { margin: 0; text-align: center; font-size: 15px; line-height: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .battle-head button.quiet { min-height: 44px; color: var(--fg); padding: 0; }
@@ -500,6 +503,9 @@ textarea.code { margin: 8px 0; }
   .sprite.enter-foe, .sprite.enter-me, .sprite.hit, .sprite.substitute, .reveal, .tera-sheen, .tera-gem { animation: none; }
   .hpbar > div, .disclosure summary::after { transition: none; }
 }
+/* The battle's Animations toggle, switched off: the same as reduced motion. */
+.battle.still :is(.sprite.enter-foe, .sprite.enter-me, .sprite.hit, .sprite.substitute, .reveal, .tera-sheen, .tera-gem) { animation: none; }
+.battle.still .hpbar > div { transition: none; }
 
 /* --c is the condition's color; --c-bg and --c-line are translucent versions of it. */
 .cond {
@@ -649,3 +655,5 @@ textarea.code { margin: 8px 0; }
 @media (prefers-reduced-motion: reduce) {
   .fx-layer, .fx-layer::before, .fx-layer::after, .ground-hazards > svg, .hz-web, .screen-wall, .sprout { animation: none !important; }
 }
+.battle.still :is(.fx-layer, .ground-hazards > svg, .hz-web, .screen-wall, .sprout),
+.battle.still .fx-layer::before, .battle.still .fx-layer::after { animation: none !important; }

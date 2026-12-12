@@ -28,6 +28,9 @@ interface Props {
   notice: string | null;
   logExpanded: boolean;
   onToggleLog: () => void;
+  /** Off: turns show their end state at once and the stage stays still, as with reduced motion. */
+  animations: boolean;
+  onToggleAnimations: () => void;
   onChoose: (choice: string) => void;
   onForfeit: () => void;
   onDone: () => void;
@@ -40,9 +43,26 @@ interface Props {
 }
 
 export function BattleScreen(props: Props) {
-  const {puzzleNumber, par, view, log, latest, events, pending, notice, logExpanded, onToggleLog, onChoose, onForfeit, onDone, onNewGame, rematch, onRematch} = props;
-  const playback = usePlayback(events, view);
+  const {
+    puzzleNumber, par, view, log, latest, events, pending, notice, logExpanded, onToggleLog, animations, onToggleAnimations,
+    onChoose, onForfeit, onDone, onNewGame, rematch, onRematch,
+  } = props;
+  const playback = usePlayback(events, view, animations);
   const {frame, playing, skip} = playback;
+  useEffect(() => {
+    if (!playing) return;
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as Element;
+      if (target.closest?.('input, textarea, select')) return;
+      // A focused button already turns Space into its own click.
+      if (e.key === ' ' && target.closest?.('button, a, [role="button"]')) return;
+      if (e.key !== 'Escape' && e.key !== ' ') return;
+      e.preventDefault();
+      skip();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [playing, skip]);
   const foe = frame ? shownMon(view.foe, frame.foe) : view.foe.active;
   const me = frame ? shownMon(view.me, frame.me) : view.me.active;
   const skipOnTap = playing ? (e: React.MouseEvent) => { e.stopPropagation(); skip(); } : undefined;
@@ -53,7 +73,7 @@ export function BattleScreen(props: Props) {
     if (opening) requestAnimationFrame(() => document.getElementById('battle-log')?.scrollIntoView({block: 'nearest'}));
   }
   return (
-    <div className="battle">
+    <div className={`battle ${animations ? '' : 'still'}`}>
       <header className="battle-head">
         {/* Leaving keeps the game: it resumes from the last answered turn. */}
         <button className="icon-btn" aria-label="Leave battle" disabled={pending} onClick={onDone}><ChevronLeft /></button>
@@ -61,7 +81,13 @@ export function BattleScreen(props: Props) {
           <h1>{puzzleNumber === undefined ? 'Practice' : `Puzzle #${puzzleNumber}${rematch ? ' rematch' : ''}`} · Turn {view.turn}</h1>
           <FieldBar view={view} />
         </div>
-        <button className="quiet" aria-expanded={logExpanded} aria-controls="battle-log" onClick={toggleLog}>Log</button>
+        <div className="battle-head-tools">
+          <button className="icon-btn" aria-pressed={animations} aria-label="Animations"
+            title={animations ? 'Animations on' : 'Animations off'} onClick={onToggleAnimations}>
+            <MotionIcon off={!animations} />
+          </button>
+          <button className="quiet" aria-expanded={logExpanded} aria-controls="battle-log" onClick={toggleLog}>Log</button>
+        </div>
       </header>
       <Stage view={view} foe={foe} me={me} playing={playing} onClickCapture={skipOnTap} />
       <LastTurn lines={latest} revealed={playback.revealed} stagger={!playback.played} onClickCapture={skipOnTap} />
@@ -69,12 +95,22 @@ export function BattleScreen(props: Props) {
         <ResultPanel result={view.result} puzzleNumber={puzzleNumber} par={par} rematch={rematch} onDone={onDone}
           onNewGame={onNewGame} onRematch={onRematch} />
       ) : (
-        <Controls view={view} pending={pending} playing={playing} notice={notice} onChoose={onChoose} onForfeit={onForfeit}
+        <Controls view={view} pending={pending} playing={playing} onSkip={skip} notice={notice} onChoose={onChoose} onForfeit={onForfeit}
           forfeitNote={puzzleNumber === undefined ? 'End this practice game?'
             : rematch ? 'End this rematch? Your daily result stays the same.' : 'Forfeit counts as a loss.'} />
       )}
       {logExpanded && <BattleLog lines={log} />}
     </div>
+  );
+}
+
+function MotionIcon({off}: {off: boolean}) {
+  return (
+    <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+      <circle cx="14" cy="11" r="5" />
+      <path d="M2 7h4M1 11h5M2 15h4" />
+      {off && <path d="M3 20L19 2" />}
+    </svg>
   );
 }
 
@@ -360,10 +396,11 @@ function LastTurn({lines, revealed, stagger, onClickCapture}: {
   );
 }
 
-function Controls({view, pending, playing, notice, onChoose, onForfeit, forfeitNote}: {
+function Controls({view, pending, playing, onSkip, notice, onChoose, onForfeit, forfeitNote}: {
   view: BattleView;
   pending: boolean;
   playing: boolean;
+  onSkip: () => void;
   notice: string | null;
   onChoose: (c: string) => void;
   onForfeit: () => void;
@@ -430,7 +467,8 @@ function Controls({view, pending, playing, notice, onChoose, onForfeit, forfeitN
                   Tera {prompt.canTera}
                 </button>
               )}
-              {pending ? <p className="muted small" role="status">Waiting for the opponent…</p>
+              {playing ? <button onClick={onSkip}>Skip</button>
+                : pending ? <p className="muted small" role="status">Waiting for the opponent…</p>
                 : prompt?.kind === 'move' && prompt.trapped && <p className="muted small">You can&apos;t switch out.</p>}
               <button className="quiet" disabled={pending || playing} onClick={() => setConfirmForfeit(true)}>Forfeit</button>
             </>

@@ -124,6 +124,13 @@ export function Practice() {
             writeSave({...latest, settings: next});
             setSettings(next);
           }}
+          animations={settings.animations}
+          onToggleAnimations={() => {
+            const latest = loadSave();
+            const next = {...latest.settings, animations: !settings.animations};
+            writeSave({...latest, settings: next});
+            setSettings(next);
+          }}
           pending={battle.pending}
           notice={battle.notice}
           onChoose={battle.choose}

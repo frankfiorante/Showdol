@@ -67,7 +67,7 @@ function currentFrame(run: Run): Frame {
 }
 
 // Starts from the view shown before the step arrived, so the first render after it already shows the old state.
-export function usePlayback(events: TurnEvent[], view: BattleView | null): Playback {
+export function usePlayback(events: TurnEvent[], view: BattleView | null, enabled: boolean): Playback {
   const reduced = useReducedMotion();
   const [seen, setSeen] = useState({events, view});
   const [run, setRun] = useState<Run | null>(null);
@@ -75,11 +75,12 @@ export function usePlayback(events: TurnEvent[], view: BattleView | null): Playb
   if (seen.events !== events || seen.view !== view) {
     setSeen({events, view});
     if (seen.events !== events) {
-      const play = events.length > 0 && !reduced;
+      const play = events.length > 0 && !reduced && enabled;
       setPlayed(play);
       setRun(play ? {events, start: frameOf(seen.view), from: -1, pos: -1, wait: 0} : null);
     }
   }
+  if (run && !enabled) setRun(null);
 
   useEffect(() => {
     if (!run) return;
