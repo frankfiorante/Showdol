@@ -177,7 +177,7 @@ Population Bomb missing on its first hit sidesteps correctly.
 
 **Not covered yet:** the Dev iPhone. Motor Drive, Lightning Rod and Water Absorb weren't tried, but they work like Volt Absorb and Sap Sipper.
 
-### Phase 2 fixes (A and B done)
+### Phase 2 fixes (A, B and C done)
 
 _Drafted Dec 13, 2026, from the findings above (#1–#13)._ Five batches, A to E, in the order below. Each one ends like a phase: typecheck, the checks, a Chrome test, then a pause for the user's approval and a commit. A and B touch different files, so they can go to separate agents.
 
@@ -233,6 +233,10 @@ Checked in Chrome at 390×844 with forced teams: Protect, Spiky Shield and Banef
 `loadIndex()` already caches its promise. Also keep the resolved index in a module variable. `useSpriteIndex` should start from that value (`useState(() => resolved)`), so any `Sprite` mounted after the first load renders its `<img>` straight away. Start the fetch when the module loads, so the battle screen usually has the index before the first send-out.
 
 **Done when** no `span.sprite` without an `aria-label` shows up on a send-out after a faint, or in a `.leaving` copy, over a practice game.
+
+**How C differs from the plan:** `useSpriteIndex` reads the index with `useSyncExternalStore`, not `useState(() => resolved)`. Its server snapshot is `null`, so the home page's prerendered sprites still hydrate without a mismatch. The fetch starts at module load, but only in the browser.
+
+Checked in Chrome at 390×844 over an 18-turn practice game with 7 faints: 17 `.leaving` copies and 53 sprite images mounted, and no empty `span.sprite`. No console errors on the home page or in battle.
 
 #### D. Layout holds still (#7, #8)
 
