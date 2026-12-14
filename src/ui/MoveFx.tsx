@@ -13,6 +13,7 @@ interface Mon {
   size: number;
 }
 
+const PACE = 1.5;
 const LUNGE = 20;
 const SIDESTEP = 14;
 
@@ -135,8 +136,12 @@ function spawn(layer: HTMLElement, className: string, x: number, y: number, size
   return node;
 }
 
-function once(node: HTMLElement, keyframes: Keyframe[], options: KeyframeAnimationOptions) {
-  const anim = node.animate(keyframes, {fill: 'both', ...options});
+function paced({duration = 0, delay = 0, ...rest}: KeyframeAnimationOptions & {duration?: number}) {
+  return {...rest, duration: duration * PACE, delay: delay * PACE};
+}
+
+function once(node: HTMLElement, keyframes: Keyframe[], options: KeyframeAnimationOptions & {duration?: number}) {
+  const anim = node.animate(keyframes, {fill: 'both', ...paced(options)});
   anim.onfinish = () => node.remove();
   return anim;
 }
@@ -152,7 +157,7 @@ function lunge(user: Mon, target: Mon, scale = 1) {
   const {dx, dy} = toward(user, target, LUNGE * scale);
   return user.el.animate(
     [{transform: 'none'}, {transform: `translate(${dx}px, ${dy}px)`, offset: 0.4}, {transform: 'none'}],
-    {duration: 320 * scale, easing: 'ease-in-out'},
+    paced({duration: 320 * scale, easing: 'ease-in-out'}),
   );
 }
 
@@ -160,7 +165,7 @@ function sidestep(user: Mon, target: Mon, delay: number) {
   const away = target.x >= user.x ? SIDESTEP : -SIDESTEP;
   return target.el.animate(
     [{transform: 'none'}, {transform: `translateX(${away}px)`, offset: 0.35}, {transform: `translateX(${away}px)`, offset: 0.6}, {transform: 'none'}],
-    {duration: 300, delay, easing: 'ease-out'},
+    paced({duration: 300, delay, easing: 'ease-out'}),
   );
 }
 
@@ -193,7 +198,7 @@ function shake(stage: HTMLElement, delay: number) {
   return stage.animate([
     {transform: 'none'}, {transform: 'translateX(-5px)'}, {transform: 'translateX(4px)'},
     {transform: 'translateX(-3px)'}, {transform: 'translateX(2px)'}, {transform: 'none'},
-  ], {duration: 300, delay});
+  ], paced({duration: 300, delay}));
 }
 
 function ring(layer: HTMLElement, mon: Mon, color: string, after = 0, variant = '') {
