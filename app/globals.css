@@ -128,12 +128,20 @@ button.danger { background: var(--foe); border-color: var(--foe); color: #fff; }
 .stage .sprite.monogram { font-size: 28px; }
 @keyframes enter-foe { from { opacity: 0; translate: 24px 0; } to { opacity: 1; translate: 0 0; } }
 @keyframes enter-me { from { opacity: 0; translate: -24px 0; } to { opacity: 1; translate: 0 0; } }
-@keyframes hit { 0%, 100% { opacity: 1; } 20%, 60% { opacity: 0.2; } 40%, 80% { opacity: 1; } }
 .sprite.enter-foe { animation: enter-foe .35s ease-out; }
 .sprite.enter-me { animation: enter-me .35s ease-out; }
-.sprite.hit { animation: hit .45s linear; }
+/* Recall and send-out together fit the playback's 400ms switch step. */
+.sprite.after-recall { animation-duration: .25s; animation-delay: .15s; animation-fill-mode: backwards; }
 @keyframes sub-in { from { opacity: 0; scale: .6; } }
 .sprite.substitute:not(.enter-foe):not(.enter-me) { animation: sub-in .25s ease-out; }
+.platform > .leaving { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; display: flex; justify-content: center; pointer-events: none; }
+.leaving.faint { overflow: hidden; }
+.leaving.faint > .sprite { animation: faint-out .38s ease-in forwards; }
+.foe-row .leaving.switch > .sprite { animation: recall-foe .15s ease-in forwards; }
+.me-row .leaving.switch > .sprite { animation: recall-me .15s ease-in forwards; }
+@keyframes faint-out { to { opacity: 0; translate: 0 100%; } }
+@keyframes recall-foe { to { opacity: 0; translate: 24px -6px; scale: .8; } }
+@keyframes recall-me { to { opacity: 0; translate: -24px 6px; scale: .8; } }
 
 .home { display: flex; flex-direction: column; gap: 7px; margin-top: 7px; }
 .puzzle-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
@@ -186,7 +194,10 @@ button.danger { background: var(--foe); border-color: var(--foe); color: #fff; }
 .battle-main { max-width: 640px; padding: 0 10px 3px; }
 .battle { display: flex; flex-direction: column; gap: 6px; min-height: calc(100vh - 3px); min-height: calc(100dvh - 3px); }
 .battle > * { min-width: 0; }
-.battle-head { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; }
+.battle-head { display: grid; grid-template-columns: 64px minmax(0, 1fr) 64px; align-items: center; }
+.battle-head-tools { display: flex; justify-content: flex-end; align-items: center; }
+.battle-head-tools .icon-btn { width: 40px; }
+.battle-head-tools .icon-btn[aria-pressed="false"] { color: var(--muted); }
 .battle-title { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; padding-top: 3px; }
 .battle-head h1 { margin: 0; text-align: center; font-size: 15px; line-height: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .battle-head button.quiet { min-height: 44px; color: var(--fg); padding: 0; }
@@ -199,7 +210,27 @@ button.danger { background: var(--foe); border-color: var(--foe); color: #fff; }
   border-radius: 14px; background: var(--you-ground);
 }
 .ground { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
-.stage > :not(.fx):not(.ground) { position: relative; z-index: 1; }
+.stage > :not(.fx):not(.ground):not(.move-fx) { position: relative; z-index: 1; }
+.move-fx { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.move-fx > div { position: absolute; pointer-events: none; --fx-edge: var(--c-dark); --fx-core: var(--c-light); }
+.move-fx svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.move-fx path { fill: var(--c); stroke: var(--fx-edge); stroke-width: 3.5; stroke-linejoin: round; }
+.move-fx path.core { fill: var(--fx-core); stroke: none; }
+.fx-sparkle path { fill: var(--fx-core); stroke: var(--c); stroke-width: 6; }
+.fx-orb { border-radius: 50%; background: radial-gradient(circle at 42% 40%, #fff 0 20%, var(--c) 52%, var(--c-fade) 72%); }
+.fx-flash { border-radius: 50%; background: radial-gradient(circle, #fff 0 35%, rgba(255, 255, 255, 0) 70%); }
+.fx-ring { border-radius: 50%; border: 3px solid var(--c); box-shadow: 0 0 8px var(--c), inset 0 0 8px var(--c); }
+.fx-wash { border-radius: 50%; background: radial-gradient(circle, var(--c-fade) 25%, var(--c) 58%, var(--c-fade) 70%); }
+.fx-base { border-radius: 50%; background: radial-gradient(closest-side, var(--c-light), var(--c) 55%, var(--c-fade)); }
+.fx-veil { transform-origin: 50% 100%; border-radius: 40% 40% 0 0; background: linear-gradient(var(--c-fade), var(--c) 85%); }
+.fx-pellet { border-radius: 50%; background: var(--c); border: 2px solid var(--fx-edge); }
+/* The blocked ring is white, which needs a dark edge to show on the light stage. */
+.fx-ring.blocked { box-shadow: 0 0 0 1.5px var(--c-dark), inset 0 0 0 1.5px var(--c-dark), 0 0 8px var(--c-dark); }
+@media (prefers-color-scheme: dark) {
+  .move-fx > div { --fx-edge: var(--c-light); --fx-core: #ffffff; }
+  .fx-ring { border-color: var(--c-light); }
+  .fx-ring.blocked { box-shadow: 0 0 8px var(--c), inset 0 0 8px var(--c); }
+}
 .stage-row { display: grid; gap: 6px; }
 .foe-row { grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
 .me-row { grid-template-columns: auto minmax(0, 1fr); align-items: end; }
@@ -208,6 +239,7 @@ button.danger { background: var(--foe); border-color: var(--foe); color: #fff; }
   content: ''; position: absolute; left: 8%; right: 8%; bottom: 3px; height: 18px; border-radius: 50%; background: var(--platform);
 }
 .platform .sprite { position: relative; z-index: 1; }
+.sprite-space { visibility: hidden; }
 .stage .platform .sprite { width: 80px !important; height: 80px !important; }
 
 .tera-mon { position: relative; z-index: 1; display: inline-flex; }
@@ -238,6 +270,9 @@ button.danger { background: var(--foe); border-color: var(--foe); color: #fff; }
   background: var(--surface); box-shadow: var(--shadow);
 }
 .me-row .infobox { justify-self: end; }
+.info-stack { display: grid; }
+.info-stack > * { grid-area: 1 / 1; min-width: 0; }
+.info-ghost { visibility: hidden; }
 .mon-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .mon-name { font: 700 15px/18px var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; margin-right: auto; }
 .known {
@@ -245,7 +280,7 @@ button.danger { background: var(--foe); border-color: var(--foe); color: #fff; }
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
 }
 .hpbar { height: 6px; margin: 3px 0 2px; border-radius: 99px; background: var(--track); overflow: hidden; }
-.hpbar > div { height: 100%; transition: width .6s ease, background-color .6s ease; }
+.hpbar > div { height: 100%; transition: width .3s ease-out, background-color .3s ease-out; }
 .hp-text { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 12px; }
 .mon-types { display: inline-flex; gap: 3px; margin-left: auto; }
 .side-conds { margin-top: 4px; }
@@ -261,8 +296,9 @@ button.danger { background: var(--foe); border-color: var(--foe); color: #fff; }
 .roster-slot.unknown { color: var(--muted); font-weight: 700; font-size: 12px; }
 .roster-slot .sprite.monogram { font-size: 10px; }
 
-/* Grows with a long turn (the arena gives up its spare room first), but never far enough to push the moves off. */
-.last-turn { min-height: 38px; max-height: 95px; overflow-y: auto; padding: 0 4px; font-size: 13px; line-height: 19px; flex: none; }
+/* A fixed height, so a turn's lines arriving never move the stage or the moves. */
+.last-turn { height: 95px; overflow-y: auto; padding: 0 4px; font-size: 13px; line-height: 19px; flex: none; }
+.prompt-line.unrevealed { visibility: hidden; }
 @keyframes reveal { from { opacity: 0; translate: 0 4px; } to { opacity: 1; translate: 0 0; } }
 .reveal { animation: reveal .25s ease-out both; }
 .log-main { padding-left: 7px; border-left: 2px solid transparent; }
@@ -271,6 +307,8 @@ button.danger { background: var(--foe); border-color: var(--foe); color: #fff; }
 .log-detail { color: var(--muted); padding-left: 18px; }
 
 .battle-moves, .battle-team { display: flex; flex-direction: column; gap: 6px; }
+/* As tall as the move grid, so a switch prompt doesn't hand its space to the stage. */
+.battle-moves { min-height: calc(2 * 52px + 6px + 6px + 38px); }
 .prompt-line { margin: 0; font: 700 16px var(--display); text-align: center; }
 .moves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 button.move {
@@ -462,8 +500,9 @@ textarea.code { margin: 8px 0; }
   .stage .platform .sprite { width: 96px !important; height: 96px !important; }
   .stage .me-row .platform .sprite { width: 112px !important; height: 112px !important; }
   .infobox { padding: 8px 11px; }
-  .last-turn { min-height: 60px; max-height: 132px; line-height: 20px; font-size: 14px; }
+  .last-turn { height: 132px; line-height: 20px; font-size: 14px; }
   .moves { gap: 8px; }
+  .battle-moves { min-height: calc(2 * 66px + 8px + 6px + 44px); }
   button.move { min-height: 66px; padding: 6px 12px; gap: 3px; }
   .move-name { font-size: 16px; }
   .move-pp, .move-meta { font-size: 12px; }
@@ -481,6 +520,7 @@ textarea.code { margin: 8px 0; }
   .stage { grid-area: stage; min-height: 400px; height: 54vh; padding: 18px; }
   .last-turn { grid-area: turn; }
   .battle-moves, .battle > .result-view { grid-area: moves; align-self: start; }
+  .battle-moves { min-height: 0; }
   .battle-team { grid-area: team; align-self: start; }
   .switches { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   button.switch { padding: 2px 12px 2px 6px; }
@@ -496,9 +536,14 @@ textarea.code { margin: 8px 0; }
   .roster-slot .sprite { width: 34px !important; height: 34px !important; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sprite.enter-foe, .sprite.enter-me, .sprite.hit, .sprite.substitute, .reveal, .tera-sheen, .tera-gem { animation: none; }
+  .sprite.enter-foe, .sprite.enter-me, .sprite.substitute, .reveal, .tera-sheen, .tera-gem { animation: none; }
   .hpbar > div, .disclosure summary::after { transition: none; }
+  .move-fx, .leaving { display: none; }
 }
+/* The battle's Animations toggle, switched off: the same as reduced motion. */
+.battle.still :is(.sprite.enter-foe, .sprite.enter-me, .sprite.substitute, .reveal, .tera-sheen, .tera-gem) { animation: none; }
+.battle.still .hpbar > div { transition: none; }
+.battle.still :is(.move-fx, .leaving) { display: none; }
 
 /* --c is the condition's color; --c-bg and --c-line are translucent versions of it. */
 .cond {
@@ -648,3 +693,5 @@ textarea.code { margin: 8px 0; }
 @media (prefers-reduced-motion: reduce) {
   .fx-layer, .fx-layer::before, .fx-layer::after, .ground-hazards > svg, .hz-web, .screen-wall, .sprout { animation: none !important; }
 }
+.battle.still :is(.fx-layer, .ground-hazards > svg, .hz-web, .screen-wall, .sprout),
+.battle.still .fx-layer::before, .battle.still .fx-layer::after { animation: none !important; }

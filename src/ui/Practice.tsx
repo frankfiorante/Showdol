@@ -115,11 +115,19 @@ export function Practice() {
           view={battle.view}
           log={battle.log}
           latest={battle.latest}
+          events={battle.events}
           logExpanded={settings.logExpanded}
           onToggleLog={() => {
             // Settings live in the daily save, shared with the home page.
             const latest = loadSave();
             const next = {...latest.settings, logExpanded: !settings.logExpanded};
+            writeSave({...latest, settings: next});
+            setSettings(next);
+          }}
+          animations={settings.animations}
+          onToggleAnimations={() => {
+            const latest = loadSave();
+            const next = {...latest.settings, animations: !settings.animations};
             writeSave({...latest, settings: next});
             setSettings(next);
           }}

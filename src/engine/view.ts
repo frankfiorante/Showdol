@@ -137,3 +137,71 @@ export interface BattleView {
   prompt: Prompt | null;
   result: BattleResult | null;
 }
+
+/** An active Pokémon as it looks at one moment of a turn's playback. */
+export interface FrameMon {
+  name: string;
+  /** As drawn: the disguise while Illusion holds. */
+  species: string;
+  level: number;
+  types: string[];
+  /** For the foe: percent, with maxhp 100. */
+  hp: number;
+  maxhp: number;
+  status?: string;
+  fainted: boolean;
+  terastallized?: string;
+  boosts: Record<string, number>;
+  volatiles: ConditionView[];
+}
+
+/** The field at one moment of playback. Turn counts are left out, so they don't make a frame of their own. */
+export interface FrameField {
+  weather?: ConditionView;
+  terrain?: ConditionView;
+  pseudoWeather: ConditionView[];
+  me: ConditionView[];
+  foe: ConditionView[];
+}
+
+export interface Frame {
+  me: FrameMon | null;
+  foe: FrameMon | null;
+  field: FrameField;
+}
+
+export function frameField(field: BattleView['field'], me: ConditionView[], foe: ConditionView[]): FrameField {
+  const bare = (c: ConditionView): ConditionView => ({id: c.id, name: c.name, layers: c.layers});
+  const {weather, terrain, pseudoWeather} = field;
+  return {
+    weather: weather && bare(weather), terrain: terrain && bare(terrain), pseudoWeather: pseudoWeather.map(bare),
+    me: me.map(bare), foe: foe.map(bare),
+  };
+}
+
+export type TurnEventKind =
+  | 'move' | 'damage' | 'heal' | 'switch' | 'faint' | 'status' | 'boost' | 'miss' | 'crit'
+  | 'supereffective' | 'resisted' | 'immune' | 'tera' | 'sub' | 'field' | 'other';
+
+export interface TurnEvent {
+  kind: TurnEventKind;
+  /** Whose Pokémon it's about. */
+  side?: 'me' | 'foe';
+  target?: 'me' | 'foe';
+  move?: string;
+  type?: string;
+  category?: MoveOption['category'];
+  /** For a move: what it can reach, from the move data. The log names the user as the target of field and side moves. */
+  range?: string;
+  still?: boolean;
+  notarget?: boolean;
+  /** For a move: why it didn't land, if it didn't. */
+  outcome?: 'missed' | 'immune' | 'blocked' | 'absorbed' | 'failed';
+  /** For a direct hit on the move's target (damage, or a hit taken by a substitute): which hit of the move it is. */
+  hit?: number;
+  action?: 'start' | 'end' | 'hit';
+  /** Both actives after this event, when it changed what's on screen. */
+  frame?: Frame;
+  /** How many of the step's log lines exist once this event has happened. */
+  logEnd: number;
+}

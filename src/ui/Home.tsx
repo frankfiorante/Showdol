@@ -257,10 +257,16 @@ export function Home() {
           view={battle.view}
           log={battle.log}
           latest={battle.latest}
+          events={battle.events}
           logExpanded={save.settings.logExpanded}
           onToggleLog={() => {
             const latest = loadSave();
             commit({...latest, settings: {...latest.settings, logExpanded: !save.settings.logExpanded}});
+          }}
+          animations={save.settings.animations}
+          onToggleAnimations={() => {
+            const latest = loadSave();
+            commit({...latest, settings: {...latest.settings, animations: !save.settings.animations}});
           }}
           pending={battle.pending}
           notice={battle.notice}

@@ -1,32 +1,35 @@
 'use client';
 
-import {useEffect, useState} from 'react';
+import {useSyncExternalStore} from 'react';
 
 /** Species id (toID of the name) → sprite file id. Written by `pnpm sprites:fetch`. */
 export type SpriteIndex = Record<string, string>;
 
-let cached: Promise<SpriteIndex> | null = null;
+let resolved: SpriteIndex | null = null;
+const listeners = new Set<() => void>();
 
-function loadIndex(): Promise<SpriteIndex> {
-  cached ??= fetch('/sprites/gen5/index.json')
+function subscribe(notify: () => void) {
+  listeners.add(notify);
+  return () => {
+    listeners.delete(notify);
+  };
+}
+
+if (typeof window !== 'undefined') {
+  fetch('/sprites/gen5/index.json')
     .then(r => (r.ok ? (r.json() as Promise<SpriteIndex>) : {}))
-    .catch(() => ({}));
-  return cached;
+    .catch(() => ({}))
+    .then(index => {
+      resolved = index;
+      listeners.forEach(notify => notify());
+    });
 }
 
 /** Same normalization as the sim's toID. */
 export const toID = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '');
 
 export function useSpriteIndex(): SpriteIndex | null {
-  const [index, setIndex] = useState<SpriteIndex | null>(null);
-  useEffect(() => {
-    let live = true;
-    loadIndex().then(i => live && setIndex(i));
-    return () => {
-      live = false;
-    };
-  }, []);
-  return index;
+  return useSyncExternalStore(subscribe, () => resolved, () => null);
 }
 
 export function spriteUrl(index: SpriteIndex, species: string): string | null {

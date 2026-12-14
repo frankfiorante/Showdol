@@ -1,9 +1,9 @@
 import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {PRNG} from '@pkmn/sim';
-import {BattleSession, ChoiceError} from '@/engine/session';
+import {BattleSession, ChoiceError, type StepResult} from '@/engine/session';
 import {generateTeams} from '@/engine/practice-teams';
-import type {BattleView} from '@/engine/view';
+import {frameField, type BattleView, type Frame, type FrameMon, type PokemonView} from '@/engine/view';
 import type {PuzzleFile} from '@/engine/puzzle';
 
 const dir = join(import.meta.dirname, '..', 'public', 'puzzles');
@@ -26,9 +26,57 @@ function pickChoice(view: BattleView, rng: PRNG): string {
   return `move ${moves[rng.random(moves.length)].slot}${tera}`;
 }
 
+function firstDiff(a: string[], b: string[]) {
+  const k = a.findIndex((line, j) => line !== b[j]);
+  const at = k < 0 ? Math.min(a.length, b.length) : k;
+  return `at line ${at}: ${JSON.stringify(a.slice(at - 2, at + 2))} vs ${JSON.stringify(b.slice(at - 2, at + 2))}`;
+}
+
 function fail(msg: string): never {
   console.error(`FAIL: ${msg}`);
   process.exit(1);
+}
+
+// The sim announces these as their base species.
+const PROTOCOL_NAME: Record<string, string> = {'Greninja-Bond': 'Greninja', 'Rockruff-Dusk': 'Rockruff'};
+
+function sameMon(shown: PokemonView | null, mon: FrameMon | null, foe: boolean): string | null {
+  if (!shown) return !mon || (foe && mon.fainted) ? null : `frame has ${mon.species}, view has none`;
+  if (!mon) return `frame has none, view has ${shown.species}`;
+  if (mon.fainted !== shown.fainted) return `${mon.species} fainted ${mon.fainted} vs ${shown.fainted}`;
+  if (mon.fainted) return null;
+  const species = PROTOCOL_NAME[shown.disguise ?? shown.species] ?? shown.disguise ?? shown.species;
+  if (mon.species !== species) return `species ${mon.species} vs ${species}`;
+  if (mon.hp !== shown.hp || mon.maxhp !== shown.maxhp) return `${species} HP ${mon.hp}/${mon.maxhp} vs ${shown.hp}/${shown.maxhp}`;
+  if ((mon.status ?? '') !== (shown.status ?? '')) return `${species} status ${mon.status} vs ${shown.status}`;
+  return null;
+}
+
+const noFrame = (): Frame => ({me: null, foe: null, field: frameField({pseudoWeather: []}, [], [])});
+let frame = noFrame();
+let events = 0;
+// Playback ends on the last event's frame, so it has to match the view shown afterwards.
+function checkEvents(step: StepResult, where: string) {
+  let end = 0;
+  let hits = 0;
+  for (const e of step.events) {
+    if (e.logEnd < end || e.logEnd > step.log.length) fail(`event logEnd ${e.logEnd} out of order ${where}`);
+    end = e.logEnd;
+    if (e.frame) frame = e.frame;
+    if (e.kind === 'move' && (!e.move || !e.side || !e.type || !e.category)) fail(`incomplete move event ${JSON.stringify(e)} ${where}`);
+    if (e.kind === 'move' && e.still && e.outcome) fail(`[still] move with an outcome ${JSON.stringify(e)} ${where}`);
+    if (e.kind === 'move') hits = 0;
+    if (e.hit !== undefined && e.hit !== ++hits) fail(`hit ${e.hit}, expected ${hits} ${where}`);
+  }
+  events += step.events.length;
+  const count = (kind: string) => step.events.filter(e => e.kind === kind).length;
+  const lines = (re: RegExp) => step.log.filter(l => re.test(l)).length;
+  if (count('faint') !== lines(/ fainted!$/)) fail(`${count('faint')} faint events, ${lines(/ fainted!$/)} faint lines ${where}`);
+  if (count('move') < lines(/ used \*\*/)) fail(`${count('move')} move events, ${lines(/ used \*\*/)} move lines ${where}`);
+  const mismatch = sameMon(step.view.me.active, frame.me, false) ?? sameMon(step.view.foe.active, frame.foe, true);
+  if (mismatch) fail(`last frame differs from the view: ${mismatch} ${where}`);
+  const field = JSON.stringify(frameField(step.view.field, step.view.me.conditions, step.view.foe.conditions));
+  if (JSON.stringify(frame.field) !== field) fail(`last frame's field ${JSON.stringify(frame.field)} differs from the view's ${field} ${where}`);
 }
 
 let wins = 0, forfeits = 0, rejected = 0, turns = 0, hintChecks = 0, practice = 0;
@@ -42,8 +90,11 @@ for (let i = 0; i < n; i++) {
   }
   const init = {playerTeam: pz.player, aiTeam: pz.ai, battleSeed: PRNG.generateSeed(), aiSeed: PRNG.generateSeed()};
   const s = new BattleSession(init);
-  const rng = new PRNG(PRNG.generateSeed());
+  const choiceSeed = PRNG.generateSeed();
+  const rng = new PRNG(choiceSeed);
   let step = s.start();
+  frame = noFrame();
+  checkEvents(step, `at start on ${pz.date}`);
   const savePoints = [s.inputLog.length];
   const foeNames = new Set(s.sim.sides[1].pokemon.map(p => p.name));
   const forfeitAt = i % 10 === 9 ? 5 : Infinity;
@@ -76,7 +127,7 @@ for (let i = 0; i < n; i++) {
         fail(`${shown.species} shown as ${shown.types.join('/')}, really ${realTypes}, turn ${v.turn} on ${pz.date}`);
       }
     }
-    if (v.turn >= forfeitAt) { step = s.forfeit(); break; }
+    if (v.turn >= forfeitAt) { step = s.forfeit(); checkEvents(step, `on forfeit of ${pz.date}`); break; }
     try {
       step = s.choose(pickChoice(v, rng));
     } catch (e) {
@@ -87,6 +138,7 @@ for (let i = 0; i < n; i++) {
       if (process.argv.includes("--why")) console.log(`rejected on ${pz.date}: ${(e as Error).message}`);
       step = s.choose('default');
     }
+    checkEvents(step, `on turn ${step.view.turn} of ${pz.date}`);
     savePoints.push(s.inputLog.length);
   }
   const r = step.view.result!;
@@ -104,10 +156,15 @@ for (let i = 0; i < n; i++) {
     if (line === '>forcelose p1') rstep = resumed.forfeit();
     else if (line.startsWith('>p1 ')) rstep = resumed.choose(line.slice(4));
   }
-  const strip = (log: string[]) => log.filter(l => !l.startsWith('|t:|')).join('\n');
-  if (resumed.inputLog.join('\n') !== s.inputLog.join('\n')) fail(`resumed input log diverged in battle ${i} (cut ${cut})`);
-  if (strip(resumed.sim.log) !== strip(s.sim.log)) fail(`resumed sim log diverged in battle ${i}`);
-  if (resumed.log.join("\n") !== s.log.join("\n")) { const k = s.log.findIndex((l, j) => l !== resumed.log[j]); fail(`resumed formatted log diverged in battle ${i} at ${k}: ${JSON.stringify(s.log.slice(k - 2, k + 2))} vs ${JSON.stringify(resumed.log.slice(k - 2, k + 2))}`); }
+  const strip = (log: string[]) => log.filter(l => !l.startsWith('|t:|'));
+  const repro = `on ${pz.date}, cut ${cut} of ${s.inputLog.length}, seeds ${JSON.stringify({battle: init.battleSeed, ai: init.aiSeed, choices: choiceSeed})}`;
+  if (resumed.inputLog.join('\n') !== s.inputLog.join('\n')) fail(`resumed input log diverged in battle ${i} ${repro} ${firstDiff(s.inputLog, resumed.inputLog)}`);
+  const simLog = strip(s.sim.log), resumedSimLog = strip(resumed.sim.log);
+  if (resumedSimLog.join('\n') !== simLog.join('\n')) fail(`resumed sim log diverged in battle ${i} ${repro} ${firstDiff(simLog, resumedSimLog)}`);
+  if (resumed.log.join('\n') !== s.log.join('\n')) fail(`resumed formatted log diverged in battle ${i} ${repro} ${firstDiff(s.log, resumed.log)}`);
+  if (cut < s.inputLog.length && JSON.stringify(rstep.events) !== JSON.stringify(step.events)) {
+    fail(`resumed events for the last step differ in battle ${i}`);
+  }
   if (JSON.stringify(rstep.view.result) !== JSON.stringify(r)) fail(`resumed result differs in battle ${i}`);
   if (r.aiTeam.length !== 6) fail('aiTeam not revealed at end');
   if (r.aiSeen.length !== 6) fail('aiSeen not 6');
@@ -119,4 +176,5 @@ for (let i = 0; i < n; i++) {
 const ms = performance.now() - t0;
 console.log(`${n} battles (${practice} with practice teams): player won ${wins}, forfeits ${forfeits}, avg turns ${(turns / n).toFixed(1)}, rejected choices ${rejected}`);
 console.log(`foe types matched and speed/ability estimates contained the real values in ${hintChecks} checks`);
+console.log(`${events} turn events; the last frame matched the view after every step`);
 console.log(`resumes identical; ${(ms / n).toFixed(1)} ms per battle incl. replay`);
