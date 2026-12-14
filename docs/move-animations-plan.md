@@ -128,6 +128,136 @@ Each phase ends with typecheck, the checks and a Chrome test, then a pause for t
 - The HP bar is keyed by Pokémon, so a switch-in shows its own HP at once instead of sliding from the previous one's.
 - A move event's type and category now come from the sim at the moment it logs `|move|`, not from end-of-turn state. Before, a Weather Ball used on the turn the rain stopped showed as Normal, and Aura Wheel used while Morpeko was Hangry showed as Electric. A foe's type-changing ability (Pixilate and the like) still stays hidden until it's revealed.
 
+### Phase 2 QA findings (open)
+
+Found Dec 12, 2026 in 5 practice games in Chrome at desktop width (dark mode). More QA sessions to come; a fix plan gets drafted once they're done.
+
+**Bugs: a move that didn't land still plays its hit effect.** `MoveFx` only treats `miss` and `immune` as "didn't land" (`src/ui/MoveFx.tsx`, `playMove`), and `turnEvent()` in `src/engine/session.ts` emits nothing for the cases below.
+
+1. **Protect.** Earthquake into Morpeko's Protect played the full impact burst on Morpeko. The block is a `-activate|...|move: Protect` line, which isn't an event. Likely the same for Detect, King's Shield, Spiky Shield, Baneful Bunker, Silk Trap, Burning Bulwark and Obstruct.
+2. **Absorbing abilities.** Bullet Seed and Leech Seed into Girafarig's Sap Sipper played a burst and sparkles. The sim sends `-boost ... [from] ability: Sap Sipper` with no `-immune`. Probably the same for Motor Drive, Lightning Rod, Storm Drain, Volt/Water Absorb, Flash Fire, and Earth Eater below full HP (untested). Earth Eater at full HP does send `-immune` and correctly sidesteps.
+3. **Failed status moves not marked `[still]`.** Thunder Wave on an already-paralyzed Oranguru landed sparkles on it (`-fail` after a normal `|move|`). Failures the sim marks `[still]` play nothing as intended: Encore and Protect failing, and Stealth Rock when it's already up.
+
+**Odd behavior**
+
+4. **Hazards, terrain and weather appear before the move that sets them.** `PlatformEffects`, `StageEffects` and `FieldBar` render from `view`, so Sticky Web was already drawn under the foe (and in its info box) while the foe's Flamethrower orb was still in flight, before Vikavolt moved. Grassy Terrain from Seed Sower did the same. This matches the design above, but it looks wrong next to the playback.
+5. **Results show before they play.** The roster and the foe's team icons in its info box render from `view`, so "Fainted", final HP and the icon of a foe not yet sent out are visible from the start of the turn.
+6. **Multi-hit moves.** Icicle Spear (5 hits) played one lunge, burst and flash, then the HP bar dropped four more times with nothing on screen (about 1.8s). `Sprite`'s `hit` class is still set when the next drop comes, so the flash doesn't restart.
+7. **The move buttons jump about 18px down on click,** because `LastTurn` reserves space for the new turn's lines. On one turn this slid Synthesis under the cursor and opened its tooltip.
+
+**Second session** (Dec 12, 2026): 10 practice games, about 215 turns, at 390×844 in Chrome. Games 2, 3, 6 and 7 were in light mode, emulated by dropping the dark-scheme rules in the page. Every effect and HP drop was logged against the turn's events.
+
+8. **The stage jumps at every click at phone width.** The stage fills the leftover height, so when the move buttons give way to Skip and `LastTurn` reserves room for the new lines, it resizes at once: 187 of 216 turns changed its height at the click, by 50–190px. Your sprite and the log jump with it. The move buttons themselves stayed put at this width, so #7 is the desktop form of the same problem.
+9. **A Pokémon sent in after a faint shows as an empty span for one frame.** `useSpriteIndex` loads in an effect on every mount, so its slide-in starts, then restarts on the `<img>`. Seen twice (Donphan, Dragonite). Minor, and older than Phase 2.
+
+#1 (Acrobatics into Gliscor's Protect played a burst) and #5 (the roster shows "Fainted" from the start of the turn) showed up again.
+
+**Works as intended:** light mode (orbs, bursts, rings and sparkles all read well) and 390px width. Plain misses (Pyro Ball, Grav Apple, Poltergeist, Hurricane): the move plays and the target sidesteps. Immunities: Levitate, Ghost and Flying sidestep. Drag-outs (Circle Throw), U-turn and Parting Shot switches, and `[still]` failures (Encore, Protect, Double Shock) all played as intended. So did Skip mid-turn and resuming a saved game (no replay). A tooltip opened on a sprite stays put while the sprite lunges.
+
+**Third session** (Dec 13, 2026): 5 more practice games, 121 turns, same setup (games 2 and 4 in light mode). No console errors.
+
+10. **The hit flash sticks after damage followed by a heal.** In `Sprite`, a heal within 450ms of a hit (drain or Leftovers, which now play 350ms after the damage) runs the effect cleanup, which clears the timer that would remove `hit`. The class stays until the next HP drop, and that drop can't restart the flash. 16 turns ended with a sprite stuck in `hit`, and Arbok then took Scald and Thunderbolt on the next two turns with no flash. Before playback, HP changed once per turn, so this couldn't happen.
+11. **A fainting Pokémon blinks out for a frame before it drops.** The `.leaving` copy is a fresh `Sprite`, so #9's empty first render also hits faints. The active sprite is already gone, and `faint-out` starts on the empty span, then restarts on the `<img>`. Seen on 5 of about 30 faints. Loading the sprite index once, outside the component, would fix #9 and #11 together.
+
+More evidence for #4, now with weather: on the turn the rain stopped, the rain layer vanished before Leaf Blade played in the rain. Sunny Day's sun was drawn before Victreebel used the move, even before the foe's switch-in that came first. #3 showed up again (Thunder Wave on an already paralyzed Amoonguss landed sparkles), and #8 again (106 of 121 turns).
+
+**Works as intended:** Protean/Libero type changes color the effect with the new type (Greninja's Spikes in Ground brown). So do Weather Ball in rain and Revelation Dance. Cramorant's Gulp Missile counter-hit and form change, a double faint, Whirlwind's drag-out, confusion self-hits, Yawn, and a status move that misses (Thunder Wave: no burst, the target sidesteps) all played as intended.
+
+**Fourth session** (Dec 13, 2026): forced cases with hand-built teams, injected in place of the worker's `teams` reply in Practice. Using one-Pokémon AI teams kept the AI from switching out.
+
+12. **Substitute dolls appear and vanish at the start of the move, not when it lands.** `sub` events are zero-length, so they join the move's group, and the group shows its final frame from the start. The doll is up before the Substitute ring plays. A hit that breaks a sub removes the doll before the lunge or orb arrives, so the hit lands on the Pokémon itself. Seen with Earthquake into Heatran, Ember into Mewtwo, and Icicle Spear breaking Blissey's sub on hit 1 of 5.
+13. **Paying for a Substitute plays the hit flash on the new doll.** The 25% HP cost is a `damage` event, so `Sprite` flashes the doll as if it had been attacked. A Leftovers heal right after leaves it stuck in `hit` (#10).
+
+Confirmed:
+- **#1** with all eight variants: Protect, Detect, King's Shield, Baneful Bunker, Silk Trap, Spiky Shield, Burning Bulwark and Obstruct. A failed (`[still]`) protect lets the hit through, and that burst is correct.
+- **#2** with Storm Drain (Surf) and Flash Fire (Flamethrower), and with Sap Sipper (Bullet Seed and Seed Bomb played a burst, Leech Seed its sparkles). Volt Absorb and Earth Eater below full HP play a burst, then HP goes up. At full HP both send `-immune` and sidestep correctly.
+- **#6** with Icicle Spear (5 hits) and the foe's Rock Blast (3 hits): one burst, then bare HP drops 365ms apart. Hits into a sub collapse into the move (Dragon Darts' two hits showed one burst).
+
+Population Bomb missing on its first hit sidesteps correctly.
+
+**Not covered yet:** the Dev iPhone. Motor Drive, Lightning Rod and Water Absorb weren't tried, but they work like Volt Absorb and Sap Sipper.
+
+### Phase 2 fixes (plan, not started)
+
+_Drafted Dec 13, 2026, from the findings above (#1–#13)._ Five batches, A to E, in the order below. Each one ends like a phase: typecheck, the checks, a Chrome test, then a pause for the user's approval and a commit. A and B touch different files, so they can go to separate agents.
+
+| Batch | Fixes | Main files |
+|---|---|---|
+| A. Did the move land? | #1, #2, #3, #6, #12 | `src/engine/session.ts`, `src/engine/view.ts`, `src/ui/usePlayback.ts`, `src/ui/MoveFx.tsx` |
+| B. Hit flash | #6 (flash), #10, #13 | `src/ui/Sprite.tsx`, `app/globals.css` |
+| C. Sprite index | #9, #11 | `src/ui/sprites.ts` |
+| D. Layout holds still | #7, #8 | `src/ui/BattleScreen.tsx` (`Controls`, `LastTurn`, `Stage`), `app/globals.css` |
+| E. Nothing shows early | #4, #5 | `src/engine/session.ts`, `src/engine/view.ts`, `src/ui/usePlayback.ts`, `src/ui/BattleScreen.tsx` |
+
+#### A. Did the move land? (#1, #2, #3, #6, #12)
+
+`MoveFx` guesses the outcome from the other events in the move's group, and the protocol often says nothing it recognizes. Let the engine decide instead, since it sees every line.
+
+1. **`outcome` on the move event.** In `feedClient`, remember the index of the last `move` event. When one of these lines follows it, before the next `move` or turn, set `outcome` on that event:
+   - `'blocked'`: `-activate|<target>|move: Protect`. Every Protect variant sends this line: Protect, Detect, King's Shield, Spiky Shield, Baneful Bunker, Silk Trap, Burning Bulwark and Obstruct. Quick Guard, Wide Guard, Crafty Shield, Mat Block and Max Guard send `move: <their name>` instead, and Psychic Terrain sends `move: Psychic Terrain` when it blocks a priority move. Match those too.
+   - `'absorbed'`: a line on the target whose effect is `ability: <X>`, either `[from] ability: X` or the `-start|…|ability: Flash Fire` form, where X is one of Volt Absorb, Water Absorb, Dry Skin, Earth Eater, Flash Fire, Lightning Rod, Storm Drain, Motor Drive, Sap Sipper, Well-Baked Body or Wind Rider. This covers `-immune`, `-heal`, `-boost` and `-start`, so a full-HP absorb counts too.
+   - `'failed'`: `-fail` for the user or target (Thunder Wave on a paralyzed target, "But it failed!" without `[still]`).
+   - `'missed'`/`'immune'`: fold the existing `-miss`/`-immune` checks in here too, so `MoveFx` reads one field.
+   The heal and boost events keep their own kinds and durations. Only the move is marked. The text log can't change: `pnpm session:check` proves it.
+2. **`MoveFx` reads `outcome`.** `missed`/`immune` keep the sidestep. `blocked` and `absorbed` play no burst, flash or shake. Instead a ring pulses on the target, white for `blocked` and in the move's type color for `absorbed` (it takes the move in). `failed` plays nothing on the target. The user's lunge or orb still plays in every case. Phase 3's Protect bubble can replace the white ring later.
+3. **Multi-hit (#6).** Give each direct hit (a `damage` with no `[from]`, or a sub `hit`, see 4) a 1-based `hit` count since the last move. For `hit` ≥ 2, `MoveFx` plays a smaller burst on the target. Physical moves also get a half-size lunge. Shorten those later hits to about 220ms in `usePlayback`, so a 10-hit Population Bomb stays near 2.5s.
+4. **Substitute timing (#12).** Split the `sub` kind with an `action`: `'start'` (`-start Substitute`), `'end'` (`-end Substitute`) or `'hit'` (`-activate …Substitute`, a hit taken by the doll). Give `start` and `end` 300ms each in `usePlayback`, so they become their own step: the doll appears after the Substitute ring and fades after the hit that breaks it. A `hit` with `hit` ≥ 2 gets the later-hit duration from 3, so Dragon Darts into a sub shows two hits.
+5. **Checks.** In `scripts/session-check.ts`, assert that `[still]` moves have no `outcome`, and that `hit` counts in each move run 1, 2, 3… The frame-vs-view invariant must still pass.
+
+**Done when** the forced cases below play as described in Chrome: every Protect variant, every absorber at full and below full HP, Thunder Wave on a paralyzed target, Icicle Spear (5 hits), Population Bomb, Dragon Darts into a sub, and Icicle Spear breaking a sub on its first hit.
+
+#### B. Hit flash (#6 flash, #10, #13)
+
+Replace `Sprite`'s `hit` state, class and 450ms timer with a Web Animations call. A layout effect runs `el.animate(...)` on the image whenever `hp` drops, with the same keyframes as the CSS `hit` animation. It needs no state, so it can't get stuck (#10), and each drop restarts it (#6). Then:
+- Skip it when `substitute` is set: the doll's HP isn't the Pokémon's (#13).
+- Skip it under reduced motion and inside `.battle.still`. WAAPI ignores the CSS `animation: none` rules, so check `matchMedia` and `el.closest('.battle.still')` directly.
+- Remove `.sprite.hit` and its keyframes from `globals.css`, including the two reduced-motion lists that name it.
+
+**Done when** Leftovers or a drain right after a hit leaves no `hit` class, the next hit flashes, each hit of Icicle Spear flashes, and putting up a Substitute doesn't flash the doll.
+
+#### C. Sprite index (#9, #11)
+
+`loadIndex()` already caches its promise. Also keep the resolved index in a module variable. `useSpriteIndex` should start from that value (`useState(() => resolved)`), so any `Sprite` mounted after the first load renders its `<img>` straight away. Start the fetch when the module loads, so the battle screen usually has the index before the first send-out.
+
+**Done when** no `span.sprite` without an `aria-label` shows up on a send-out after a faint, or in a `.leaving` copy, over a practice game.
+
+#### D. Layout holds still (#7, #8)
+
+Three things change height when a move is picked:
+- The move grid swaps to the next turn's prompt, which is a switch prompt or a locked move.
+- `LastTurn` makes room for the new lines (min 38px, max 95px; 60–132px on desktop).
+- At phone width, the stage stretches into whatever is left over.
+
+1. **Controls keep the old prompt while playing.** Keep the prompt the player just answered (from the view before the step, see E1) on screen and disabled until playback ends. This also stops a locked Outrage or a switch prompt showing before the turn has played.
+2. **`LastTurn` gets a fixed height:** its current max (95px, or 132px on desktop), scrolling as it does now. A one-line turn leaves empty space, which is the cost.
+3. Check `Stage`'s `floor` (it holds the height when a faint shrinks the info boxes) still does its job with 1 and 2 in place, and remove it if nothing needs it.
+4. A prompt that changes shape at the end of the turn (moves → "Choose your next Pokémon") will still resize things then. At phone width, give `.battle-moves` a min-height equal to the 2×2 move grid so the stage doesn't grow.
+
+**Done when** the sampler from the QA sessions shows the stage height and the move-button top unchanged at the click on every turn, at 390×844 and at desktop width.
+
+#### E. Nothing shows early (#4, #5)
+
+1. **Keep the starting view.** In `usePlayback`, store the view from before the step on the run (`startView`) and expose it. D1 needs it too.
+2. **Field in frames.** Add a compact `field` to `Frame`: weather id, terrain id, pseudo-weather ids, and each side's condition ids with their layers (`spikes:2`). A field change then makes its own event at the line that caused it, as HP already does. Add `field` to the frame-vs-view invariant in `session-check`.
+3. **Draw the field from the frame while playing.** `StageEffects`, `PlatformEffects`, `FieldBar` and the info-box condition chips show the entries whose ids are in the current frame. They take the details (turns left, names) from `view`, or from `startView` for a condition that ended this turn.
+4. **Roster and foe team icons.** While playing, build the roster from `startView`'s team and overlay the actives seen in frames so far, matched by name: HP, status, and fainted once the faint has played. Do the same for the foe's team icons, so a foe that hasn't been sent out yet stays hidden until it appears.
+
+**Done when** on the turn the rain stops, the rain stays up until the "The rain stopped." line. Sunny Day, Sticky Web, Stealth Rock and a terrain also appear on their own line. A Pokémon fainting this turn shows its old HP in the roster until it faints, and a foe's team icon appears when it's sent out.
+
+#### Testing the forced cases
+
+Random games rarely hit these cases. The fourth QA session forced them in Practice by intercepting the worker's `teams` reply in the page and returning hand-built teams. Pack them with `Teams.pack(Teams.import(text))` from `@pkmn/sim`; `gen9randombattle` doesn't validate teams, so any species can have any moves. A one-Pokémon AI team stops the AI from switching away from the matchup.
+- **Protect variants:** an AI Shuckle with only protecting moves, attacked by Weavile's Ice Shard and Triple Axel.
+- **Absorbers:** Mew (Surf, Thunderbolt, Flamethrower, Earthquake) and Mewtwo (Bullet Seed, Seed Bomb, Leech Seed, Substitute) against Gastrodon, Lanturn, Heatran, Bouffalant and Orthworm. Damage the absorber first for the below-full case.
+- **Substitute and multi-hit:** an AI Blissey with Substitute and Soft-Boiled, hit by Skill Link Cloyster's Icicle Spear. A Maushold with Population Bomb and Wide Lens, and a Dragapult with Dragon Darts.
+
+Clear `showdol:practice:v1` from localStorage afterwards.
+
+#### Questions for the user before starting
+
+- ~~Blocked and absorbed moves: a ring on the target, or nothing?~~ A ring pulse on the target, as in A2 (answered Dec 13, 2026).
+- ~~Is a fixed-height `LastTurn` (D2) acceptable, given the empty space on short turns?~~ Yes (answered Dec 13, 2026).
+
 ### Phase 3 (optional): per-type flavor (about 2–3 days)
 
 9. Swap the plain orb or burst for a small effect per type: embers (Fire), bubbles (Water), a bolt (Electric), leaves (Grass), shards (Ice), a fist (Fighting), droplets (Poison), dirt (Ground), wind (Flying), rings (Psychic), dust (Bug), rocks (Rock), a wisp (Ghost), a scale (Dragon), a slash (Dark), a glint (Steel), sparkles (Fairy) and a star (Normal). Keep each one under about 30 lines of CSS/SVG. These can go to several agents in parallel, a few types each.
