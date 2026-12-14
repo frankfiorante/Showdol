@@ -83,8 +83,11 @@ function playMove(layer: HTMLElement, move: TurnEvent, group: TurnEvent[]): Anim
   const anims: Animation[] = [];
 
   if (move.category === 'Status') {
+    if (!target && outcome === 'failed') return [];
+    if (move.range === 'all') return wash(layer, user, locate(layer, move.side === 'me' ? 'foe' : 'me'), color);
+    if (move.range === 'allySide' || move.range === 'allyTeam') return veil(layer, user, color);
     if (!target) return ring(layer, user, color);
-    if (!outcome) anims.push(...sparkles(layer, target, color));
+    if (!outcome) anims.push(...(move.range === 'foeSide' ? scatter(layer, user, target, color) : sparkles(layer, target, color)));
   } else if (move.category === 'Physical') {
     anims.push(lunge(user, target ?? {...user, y: move.side === 'me' ? user.y - 1 : user.y + 1}));
   } else if (target) {
@@ -215,5 +218,61 @@ function sparkles(layer: HTMLElement, target: Mon, color: string) {
       {transform: 'translateY(0) scale(1)', opacity: 1, offset: 0.5},
       {transform: 'translateY(4px) scale(.6)', opacity: 0},
     ], {duration: 360, delay: 60 + i * 70, easing: 'ease-out'});
+  });
+}
+
+function wash(layer: HTMLElement, user: Mon, other: Mon | null, color: string) {
+  const {width, height} = layer.getBoundingClientRect();
+  const reach = Math.max(...[[0, 0], [width, 0], [0, height], [width, height]].map(([x, y]) => Math.hypot(x - user.x, y - user.y)));
+  const node = spawn(layer, 'fx-wash', user.x, user.y, reach * 2, color);
+  const duration = 540;
+  const anims = [once(node, [
+    {transform: 'scale(.05)', opacity: 0},
+    {transform: 'scale(.35)', opacity: 0.7, offset: 0.25},
+    {transform: 'scale(1)', opacity: 0},
+  ], {duration, easing: 'ease-out'}), ...ring(layer, user, color)];
+  if (other) anims.push(...ring(layer, other, color, duration * 0.25 + (Math.hypot(other.x - user.x, other.y - user.y) / reach) * duration * 0.4));
+  return anims;
+}
+
+function veil(layer: HTMLElement, user: Mon, color: string) {
+  const feet = user.y + user.size * 0.36;
+  const base = spawn(layer, 'fx-base', user.x, feet, user.size * 1.5, color);
+  base.style.height = `${user.size * 0.36}px`;
+  base.style.top = `${feet - user.size * 0.18}px`;
+  const wall = spawn(layer, 'fx-veil', user.x, feet, user.size * 1.2, color);
+  wall.style.height = `${user.size}px`;
+  wall.style.top = `${feet - user.size}px`;
+  return [
+    once(base, [
+      {transform: 'scaleX(.2)', opacity: 0},
+      {transform: 'scaleX(1)', opacity: 1, offset: 0.35},
+      {transform: 'scaleX(1.1)', opacity: 0},
+    ], {duration: 500, easing: 'ease-out'}),
+    once(wall, [
+      {transform: 'scaleY(0)', opacity: 0},
+      {transform: 'scaleY(1)', opacity: 0.6, offset: 0.45},
+      {transform: 'scaleY(1)', opacity: 0},
+    ], {duration: 460, delay: 40, easing: 'ease-out'}),
+  ];
+}
+
+const SCATTER_SPOTS = [-0.34, 0.02, 0.3];
+
+function scatter(layer: HTMLElement, user: Mon, target: Mon, color: string) {
+  const size = Math.max(10, target.size * 0.13);
+  const rise = Math.max(36, Math.abs(target.y - user.y) * 0.45);
+  return SCATTER_SPOTS.map((spot, i) => {
+    const node = spawn(layer, 'fx-pellet', user.x, user.y, size, color);
+    const dx = target.x + spot * target.size - user.x;
+    const dy = target.y + target.size * (0.36 + (i % 2) * 0.06) - user.y;
+    const arc = [0, 0.25, 0.5, 0.75, 1].map(t => ({
+      transform: `translate(${dx * t}px, ${dy * t - rise * 4 * t * (1 - t)}px)`, opacity: 1, offset: t * 0.75,
+    }));
+    return once(node, [
+      ...arc,
+      {transform: `translate(${dx}px, ${dy}px) scale(1.3, .7)`, opacity: 1, offset: 0.82},
+      {transform: `translate(${dx}px, ${dy}px)`, opacity: 0},
+    ], {duration: 560, delay: i * 90});
   });
 }

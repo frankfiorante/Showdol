@@ -220,6 +220,10 @@ button.danger { background: var(--foe); border-color: var(--foe); color: #fff; }
 .fx-orb { border-radius: 50%; background: radial-gradient(circle at 42% 40%, #fff 0 20%, var(--c) 52%, var(--c-fade) 72%); }
 .fx-flash { border-radius: 50%; background: radial-gradient(circle, #fff 0 35%, rgba(255, 255, 255, 0) 70%); }
 .fx-ring { border-radius: 50%; border: 3px solid var(--c); box-shadow: 0 0 8px var(--c), inset 0 0 8px var(--c); }
+.fx-wash { border-radius: 50%; background: radial-gradient(circle, var(--c-fade) 25%, var(--c) 58%, var(--c-fade) 70%); }
+.fx-base { border-radius: 50%; background: radial-gradient(closest-side, var(--c-light), var(--c) 55%, var(--c-fade)); }
+.fx-veil { transform-origin: 50% 100%; border-radius: 40% 40% 0 0; background: linear-gradient(var(--c-fade), var(--c) 85%); }
+.fx-pellet { border-radius: 50%; background: var(--c); border: 2px solid var(--fx-edge); }
 /* The blocked ring is white, which needs a dark edge to show on the light stage. */
 .fx-ring.blocked { box-shadow: 0 0 0 1.5px var(--c-dark), inset 0 0 0 1.5px var(--c-dark), 0 0 8px var(--c-dark); }
 @media (prefers-color-scheme: dark) {

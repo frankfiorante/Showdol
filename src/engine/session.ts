@@ -198,6 +198,7 @@ export class BattleSession {
       const onTarget = !!aimed && sideOf(args[1] as string) === aimed.target;
       const outcome = aimed && !hits && !aimed.outcome && moveOutcome(args as string[], kwArgs, onTarget);
       if (aimed && outcome) aimed.outcome = outcome;
+      if (move && !aimed && !move.still && !move.outcome && args[0] === '-fail') move.outcome = 'failed';
       const frame = this.frame();
       const key = JSON.stringify(frame);
       const changed = key !== this.lastFrame;
@@ -226,7 +227,8 @@ export class BattleSession {
     if (cmd === 'move') {
       const flags = {still: !!kwArgs.still, notarget: !!kwArgs.notarget};
       return {
-        kind: 'move', side: sideOf(ident), target: sideOf(args[3]), move: args[2], ...this.loggedMoveTyping(ident),
+        kind: 'move', side: sideOf(ident), target: sideOf(args[3]), move: args[2], range: Dex.moves.get(args[2]).target,
+        ...this.loggedMoveTyping(ident),
         ...Object.fromEntries(Object.entries(flags).filter(([, on]) => on)),
         ...(kwArgs.miss && !kwArgs.still ? {outcome: 'missed'} : {}),
       };

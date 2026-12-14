@@ -191,6 +191,8 @@ export interface TurnEvent {
   move?: string;
   type?: string;
   category?: MoveOption['category'];
+  /** For a move: what it can reach, from the move data. The log names the user as the target of field and side moves. */
+  range?: string;
   still?: boolean;
   notarget?: boolean;
   /** For a move: why it didn't land, if it didn't. */
