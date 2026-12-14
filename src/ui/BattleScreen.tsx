@@ -10,7 +10,7 @@ import {ShareButton} from './ShareButton';
 import {ResultView} from './ResultView';
 import {ChevronLeft} from './Nav';
 import {ConditionBadge, conditionColors, conditionInfo} from './Conditions';
-import {usePlayback} from './usePlayback';
+import {usePlayback, type Seen} from './usePlayback';
 import {MoveFx} from '@/ui/MoveFx';
 import {shareText} from '@/game/share';
 import type {Par} from '@/game/par';
@@ -49,7 +49,8 @@ export function BattleScreen(props: Props) {
     onChoose, onForfeit, onDone, onNewGame, rematch, onRematch,
   } = props;
   const playback = usePlayback(events, view, animations);
-  const {frame, group, before, playing, skip} = playback;
+  const {frame, group, before, playing, skip, seen} = playback;
+  const shown = frame && seen ? playedView(view, playback.startView ?? view, frame, seen) : view;
   // The prompt just answered stays until the turn has played, so the controls don't change shape at the click.
   const prompt = playing && playback.startView ? playback.startView.prompt : view.prompt;
   useEffect(() => {
@@ -66,8 +67,6 @@ export function BattleScreen(props: Props) {
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [playing, skip]);
-  const foe = frame ? shownMon(view.foe, frame.foe) : view.foe.active;
-  const me = frame ? shownMon(view.me, frame.me) : view.me.active;
   const skipOnTap = playing ? (e: React.MouseEvent) => { e.stopPropagation(); skip(); } : undefined;
   function toggleLog() {
     const opening = !logExpanded;
@@ -81,8 +80,8 @@ export function BattleScreen(props: Props) {
         {/* Leaving keeps the game: it resumes from the last answered turn. */}
         <button className="icon-btn" aria-label="Leave battle" disabled={pending} onClick={onDone}><ChevronLeft /></button>
         <div className="battle-title">
-          <h1>{puzzleNumber === undefined ? 'Practice' : `Puzzle #${puzzleNumber}${rematch ? ' rematch' : ''}`} · Turn {view.turn}</h1>
-          <FieldBar view={view} />
+          <h1>{puzzleNumber === undefined ? 'Practice' : `Puzzle #${puzzleNumber}${rematch ? ' rematch' : ''}`} · Turn {shown.turn}</h1>
+          <FieldBar view={shown} />
         </div>
         <div className="battle-head-tools">
           <button className="icon-btn" aria-pressed={animations} aria-label="Animations"
@@ -92,14 +91,14 @@ export function BattleScreen(props: Props) {
           <button className="quiet" aria-expanded={logExpanded} aria-controls="battle-log" onClick={toggleLog}>Log</button>
         </div>
       </header>
-      <Stage view={view} foe={foe} me={me} playing={playing} group={group} exits={exitsOf(group, before, frame)}
+      <Stage view={shown} playing={playing} group={group} exits={exitsOf(group, before, frame)}
         onClickCapture={skipOnTap} />
       <LastTurn lines={latest} revealed={playback.revealed} stagger={!playback.played} onClickCapture={skipOnTap} />
       {view.result && !playing ? (
         <ResultPanel result={view.result} puzzleNumber={puzzleNumber} par={par} rematch={rematch} onDone={onDone}
           onNewGame={onNewGame} onRematch={onRematch} />
       ) : (
-        <Controls view={view} prompt={prompt} pending={pending} playing={playing} onSkip={skip} notice={notice} onChoose={onChoose} onForfeit={onForfeit}
+        <Controls view={shown} prompt={prompt} pending={pending} playing={playing} onSkip={skip} notice={notice} onChoose={onChoose} onForfeit={onForfeit}
           forfeitNote={puzzleNumber === undefined ? 'End this practice game?'
             : rematch ? 'End this rematch? Your daily result stays the same.' : 'Forfeit counts as a loss.'} />
       )}
@@ -257,7 +256,42 @@ function Ground() {
 
 const hasSub = (p: PokemonView) => p.volatiles.some(v => v.id === 'substitute');
 
-// During playback the actives come from the frame, filled out with what the view knows about them.
+// While a turn plays, the screen shows what has happened so far: the frame's actives and field, and each
+// Pokémon as last seen, over the view from before the turn. Turns left count down when the turn ends, so they
+// come from before the turn, or from after it for a condition this turn started.
+function playedView(view: BattleView, start: BattleView, frame: Frame, seen: Seen): BattleView {
+  const fieldOf = (v: BattleView) => [v.field.weather, v.field.terrain, ...v.field.pseudoWeather];
+  const fieldTimed = (c: ConditionView) => timed(c, fieldOf(start), fieldOf(view));
+  const side = (key: 'me' | 'foe'): SideView => ({
+    ...view[key],
+    active: shownMon(view[key], frame[key]),
+    team: playedTeam(view[key].team, start[key].team, seen[key], frame[key]?.name),
+    conditions: frame.field[key].map(c => timed(c, start[key].conditions, view[key].conditions)),
+  });
+  const {weather, terrain, pseudoWeather} = frame.field;
+  return {
+    ...view,
+    turn: start.turn,
+    me: side('me'),
+    foe: side('foe'),
+    field: {weather: weather && fieldTimed(weather), terrain: terrain && fieldTimed(terrain), pseudoWeather: pseudoWeather.map(fieldTimed)},
+  };
+}
+
+function timed(c: ConditionView, before: (ConditionView | undefined)[], after: (ConditionView | undefined)[]): ConditionView {
+  return {...c, turns: (before.find(b => b?.id === c.id) ?? after.find(a => a?.id === c.id))?.turns};
+}
+
+// A foe not yet seen this turn or before it stays hidden.
+function playedTeam(team: PokemonView[], start: PokemonView[], seen: Map<string, FrameMon>, active?: string): PokemonView[] {
+  return team.flatMap(p => {
+    const last = seen.get(p.name) ?? start.find(s => s.name === p.name);
+    if (!last) return [];
+    const {hp, maxhp, fainted} = last;
+    return [{...p, hp, maxhp, status: last.status === 'fnt' ? undefined : last.status, fainted, active: p.name === active}];
+  });
+}
+
 function shownMon(side: SideView, mon: FrameMon | null): PokemonView | null {
   if (!mon) return null;
   const known = side.team.find(p => p.name === mon.name);
@@ -283,15 +317,14 @@ function exitsOf(group: TurnEvent[] | null, before: Frame | null, frame: Frame |
   return {[cue.side]: {mon, how: cue.kind}};
 }
 
-function Stage({view, foe, me, playing, group, exits, onClickCapture}: {
+function Stage({view, playing, group, exits, onClickCapture}: {
   view: BattleView;
-  foe: PokemonView | null;
-  me: PokemonView | null;
   playing: boolean;
   group: TurnEvent[] | null;
   exits: Partial<Record<'me' | 'foe', Exit>>;
   onClickCapture?: (e: React.MouseEvent) => void;
 }) {
+  const {foe: {active: foe}, me: {active: me}} = view;
   const ref = useRef<HTMLElement>(null);
   // A faint mid-turn shrinks the infoboxes and platforms; holding the height keeps the controls
   // below from jumping until the turn settles.

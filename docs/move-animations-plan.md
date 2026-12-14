@@ -177,7 +177,7 @@ Population Bomb missing on its first hit sidesteps correctly.
 
 **Not covered yet:** the Dev iPhone. Motor Drive, Lightning Rod and Water Absorb weren't tried, but they work like Volt Absorb and Sap Sipper.
 
-### Phase 2 fixes (A to D done)
+### Phase 2 fixes (done)
 
 _Drafted Dec 13, 2026, from the findings above (#1–#13)._ Five batches, A to E, in the order below. Each one ends like a phase: typecheck, the checks, a Chrome test, then a pause for the user's approval and a commit. A and B touch different files, so they can go to separate agents.
 
@@ -269,6 +269,17 @@ Checked in Chrome with an auto-playing sampler in a same-origin iframe: 114 turn
 4. **Roster and foe team icons.** While playing, build the roster from `startView`'s team and overlay the actives seen in frames so far, matched by name: HP, status, and fainted once the faint has played. Do the same for the foe's team icons, so a foe that hasn't been sent out yet stays hidden until it appears.
 
 **Done when** on the turn the rain stops, the rain stays up until the "The rain stopped." line. Sunny Day, Sticky Web, Stealth Rock and a terrain also appear on their own line. A Pokémon fainting this turn shows its old HP in the roster until it faints, and a foe's team icon appears when it's sent out.
+
+**How E differs from the plan:**
+
+- Frames carry each condition as `{id, name, layers}` (no turns left), not bare ids. That way a condition that starts and ends within one turn, like Quick Guard, still has a name. `frameField()` in `view.ts` builds it for both the engine and the UI.
+- A line that changes the field and isn't already an event becomes a `field` event of 300ms, so it plays as its own step and doesn't join the step before it. A field change right after another (Defog clearing each hazard) takes 150ms.
+- Turns left come from the view before the turn, and from the view after it only for a condition this turn started, so counts go down when the turn ends rather than at the click.
+- While playing, `BattleScreen` builds a played-so-far view (`playedView`) and hands it to the header, `FieldBar`, `Stage` and `Controls`. The turn number in the header also stays until the turn has played. `usePlayback` exposes `seen`: each Pokémon as last seen in this turn's frames, fainted only once its `faint` has played. The roster uses it for HP, status and fainted.
+- Leech Seed's sprouts follow the frame's active, so they appear when the seed lands.
+- Known gap: the player's own Zoroark under Illusion is tracked under its disguise's name, so during playback its HP changes show on the disguise's roster slot until the turn ends.
+
+Checked in Chrome at 390×844 with forced teams: Stealth Rock, Sticky Web, Spikes, Toxic Spikes (both layers), Rain Dance, Sunny Day replacing rain, Grassy Terrain and Trick Room each appeared on their own line. "The rain stopped." and "The harsh sunlight faded." removed the weather on that line. Defog cleared Spikes, Stealth Rock and Sticky Web one line at a time. Over 3 random practice games (80 turns), nothing in the roster, foe icons, field or chips changed before the turn's first line. All 23 faints showed in the roster on the faint's step, and all 3 new foe icons appeared on their "AI sent out" line. No console errors.
 
 #### Testing the forced cases
 

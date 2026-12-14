@@ -1,13 +1,16 @@
 'use client';
 
 import {useCallback, useEffect, useMemo, useState, useSyncExternalStore} from 'react';
-import type {BattleView, Frame, FrameMon, PokemonView, TurnEvent} from '@/engine/view';
+import {frameField, type BattleView, type Frame, type FrameMon, type PokemonView, type TurnEvent} from '@/engine/view';
 
-const DURATION: Partial<Record<TurnEvent['kind'], number>> = {move: 500, damage: 350, heal: 350, faint: 400, switch: 400};
+const DURATION: Partial<Record<TurnEvent['kind'], number>> = {move: 500, damage: 350, heal: 350, faint: 400, switch: 400, field: 300};
 const LATER_HIT = 220;
 const SUB_CHANGE = 300;
+const LATER_FIELD_CHANGE = 150;
 
-function duration(e: TurnEvent) {
+function duration(events: TurnEvent[], i: number) {
+  const e = events[i];
+  if (e.kind === 'field' && events[i - 1]?.kind === 'field') return LATER_FIELD_CHANGE;
   if (e.kind === 'sub' && e.action !== 'hit') return SUB_CHANGE;
   if ((e.kind === 'damage' || e.kind === 'sub') && (e.hit ?? 0) >= 2) return LATER_HIT;
   return DURATION[e.kind] ?? 0;
@@ -33,6 +36,8 @@ export interface Playback {
   before: Frame | null;
   /** The view from before the step, while playing. */
   startView: BattleView | null;
+  /** Each Pokémon seen in this turn's frames so far, by name, as last seen. Fainted only once its faint has played. */
+  seen: Seen | null;
   /** How many of the step's log lines to show while playing. */
   revealed: number | undefined;
   playing: boolean;
@@ -58,8 +63,29 @@ function frameMon(p: PokemonView | null): FrameMon | null {
   return {name, species: p.disguise ?? p.species, level, types, hp, maxhp, status, fainted, terastallized, boosts, volatiles};
 }
 
-const frameOf = (view: BattleView | null): Frame =>
-  ({me: frameMon(view?.me.active ?? null), foe: frameMon(view?.foe.active ?? null)});
+const frameOf = (view: BattleView | null): Frame => ({
+  me: frameMon(view?.me.active ?? null),
+  foe: frameMon(view?.foe.active ?? null),
+  field: frameField(view?.field ?? {pseudoWeather: []}, view?.me.conditions ?? [], view?.foe.conditions ?? []),
+});
+
+export type Seen = Record<'me' | 'foe', Map<string, FrameMon>>;
+
+function seenSoFar(run: Run): Seen {
+  const seen: Seen = {me: new Map(), foe: new Map()};
+  let shown = run.start;
+  for (const e of run.events.slice(0, run.pos + 1)) {
+    const frame = e.frame ?? shown;
+    for (const side of ['me', 'foe'] as const) {
+      const mon = frame[side];
+      if (mon) seen[side].set(mon.name, {...mon, fainted: seen[side].get(mon.name)?.fainted ?? false});
+    }
+    const gone = e.kind === 'faint' && e.side ? shown[e.side] : null;
+    if (gone && e.side) seen[e.side].set(gone.name, {...(seen[e.side].get(gone.name) ?? gone), fainted: true});
+    shown = frame;
+  }
+  return seen;
+}
 
 /** The next group: one event plus the zero-length ones that follow it. */
 function advance(run: Run): Run | null {
@@ -67,8 +93,8 @@ function advance(run: Run): Run | null {
   if (run.pos >= last) return null;
   const from = run.pos + 1;
   let pos = from;
-  while (pos < last && duration(run.events[pos + 1]) === 0) pos++;
-  return {...run, from, pos, wait: duration(run.events[from])};
+  while (pos < last && duration(run.events, pos + 1) === 0) pos++;
+  return {...run, from, pos, wait: duration(run.events, from)};
 }
 
 function frameAt(run: Run, pos: number): Frame {
@@ -82,15 +108,15 @@ function frameAt(run: Run, pos: number): Frame {
 // Starts from the view shown before the step arrived, so the first render after it already shows the old state.
 export function usePlayback(events: TurnEvent[], view: BattleView | null, enabled: boolean): Playback {
   const reduced = useReducedMotion();
-  const [seen, setSeen] = useState({events, view});
+  const [last, setLast] = useState({events, view});
   const [run, setRun] = useState<Run | null>(null);
   const [played, setPlayed] = useState(false);
-  if (seen.events !== events || seen.view !== view) {
-    setSeen({events, view});
-    if (seen.events !== events) {
+  if (last.events !== events || last.view !== view) {
+    setLast({events, view});
+    if (last.events !== events) {
       const play = events.length > 0 && !reduced && enabled;
       setPlayed(play);
-      setRun(play ? {events, startView: seen.view, start: frameOf(seen.view), from: -1, pos: -1, wait: 0} : null);
+      setRun(play ? {events, startView: last.view, start: frameOf(last.view), from: -1, pos: -1, wait: 0} : null);
     }
   }
   if (run && !enabled) setRun(null);
@@ -103,11 +129,13 @@ export function usePlayback(events: TurnEvent[], view: BattleView | null, enable
 
   const skip = useCallback(() => setRun(null), []);
   const group = useMemo(() => (run && run.from >= 0 ? run.events.slice(run.from, run.pos + 1) : null), [run]);
+  const seen = useMemo(() => run && seenSoFar(run), [run]);
   return {
     frame: run && frameAt(run, run.pos),
     group,
     before: run && frameAt(run, run.from - 1),
     startView: run?.startView ?? null,
+    seen,
     revealed: run ? (run.pos >= 0 ? run.events[run.pos].logEnd : 0) : undefined,
     playing: !!run,
     played,

@@ -3,7 +3,7 @@ import {join} from 'node:path';
 import {PRNG} from '@pkmn/sim';
 import {BattleSession, ChoiceError, type StepResult} from '@/engine/session';
 import {generateTeams} from '@/engine/practice-teams';
-import type {BattleView, Frame, FrameMon, PokemonView} from '@/engine/view';
+import {frameField, type BattleView, type Frame, type FrameMon, type PokemonView} from '@/engine/view';
 import type {PuzzleFile} from '@/engine/puzzle';
 
 const dir = join(import.meta.dirname, '..', 'public', 'puzzles');
@@ -46,7 +46,8 @@ function sameMon(shown: PokemonView | null, mon: FrameMon | null, foe: boolean):
   return null;
 }
 
-let frame: Frame = {me: null, foe: null};
+const noFrame = (): Frame => ({me: null, foe: null, field: frameField({pseudoWeather: []}, [], [])});
+let frame = noFrame();
 let events = 0;
 // Playback ends on the last event's frame, so it has to match the view shown afterwards.
 function checkEvents(step: StepResult, where: string) {
@@ -68,6 +69,8 @@ function checkEvents(step: StepResult, where: string) {
   if (count('move') < lines(/ used \*\*/)) fail(`${count('move')} move events, ${lines(/ used \*\*/)} move lines ${where}`);
   const mismatch = sameMon(step.view.me.active, frame.me, false) ?? sameMon(step.view.foe.active, frame.foe, true);
   if (mismatch) fail(`last frame differs from the view: ${mismatch} ${where}`);
+  const field = JSON.stringify(frameField(step.view.field, step.view.me.conditions, step.view.foe.conditions));
+  if (JSON.stringify(frame.field) !== field) fail(`last frame's field ${JSON.stringify(frame.field)} differs from the view's ${field} ${where}`);
 }
 
 let wins = 0, forfeits = 0, rejected = 0, turns = 0, hintChecks = 0, practice = 0;
@@ -83,7 +86,7 @@ for (let i = 0; i < n; i++) {
   const s = new BattleSession(init);
   const rng = new PRNG(PRNG.generateSeed());
   let step = s.start();
-  frame = {me: null, foe: null};
+  frame = noFrame();
   checkEvents(step, `at start on ${pz.date}`);
   const savePoints = [s.inputLog.length];
   const foeNames = new Set(s.sim.sides[1].pokemon.map(p => p.name));

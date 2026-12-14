@@ -155,14 +155,33 @@ export interface FrameMon {
   volatiles: ConditionView[];
 }
 
+/** The field at one moment of playback. Turn counts are left out, so they don't make a frame of their own. */
+export interface FrameField {
+  weather?: ConditionView;
+  terrain?: ConditionView;
+  pseudoWeather: ConditionView[];
+  me: ConditionView[];
+  foe: ConditionView[];
+}
+
 export interface Frame {
   me: FrameMon | null;
   foe: FrameMon | null;
+  field: FrameField;
+}
+
+export function frameField(field: BattleView['field'], me: ConditionView[], foe: ConditionView[]): FrameField {
+  const bare = (c: ConditionView): ConditionView => ({id: c.id, name: c.name, layers: c.layers});
+  const {weather, terrain, pseudoWeather} = field;
+  return {
+    weather: weather && bare(weather), terrain: terrain && bare(terrain), pseudoWeather: pseudoWeather.map(bare),
+    me: me.map(bare), foe: foe.map(bare),
+  };
 }
 
 export type TurnEventKind =
   | 'move' | 'damage' | 'heal' | 'switch' | 'faint' | 'status' | 'boost' | 'miss' | 'crit'
-  | 'supereffective' | 'resisted' | 'immune' | 'tera' | 'sub' | 'other';
+  | 'supereffective' | 'resisted' | 'immune' | 'tera' | 'sub' | 'field' | 'other';
 
 export interface TurnEvent {
   kind: TurnEventKind;

@@ -18,6 +18,7 @@ import type {
   BattleResult, BattleView, ConditionView, Frame, FrameMon, MoveOption, PokemonView, Prompt, SideView, SpeedEstimate,
   SwitchOption, TurnEvent, TurnEventKind,
 } from './view';
+import {frameField} from './view';
 
 export type {Opponent} from './opponent';
 
@@ -60,6 +61,7 @@ export class BattleSession {
   private readonly playerSets: ReturnType<typeof Teams.unpack> & object;
   private cursor = 0;
   private lastFrame = '';
+  private lastField = JSON.stringify(frameField({pseudoWeather: []}, [], []));
   /** Each `|move|` line's typing, in log order, taken when the sim logged it. */
   private readonly usedMoves: {typing: MoveTyping; withoutAbility?: MoveTyping}[] = [];
   private forfeited = false;
@@ -200,8 +202,11 @@ export class BattleSession {
       const key = JSON.stringify(frame);
       const changed = key !== this.lastFrame;
       this.lastFrame = key;
+      const fieldKey = JSON.stringify(frame.field);
+      const fieldChanged = fieldKey !== this.lastField;
+      this.lastField = fieldKey;
       if (!event && !changed) continue;
-      const pushed: TurnEvent = {...(event ?? {kind: 'other'}), ...(changed && {frame}), logEnd: splitLog(out).length};
+      const pushed: TurnEvent = {...(event ?? {kind: fieldChanged ? 'field' : 'other'}), ...(changed && {frame}), logEnd: splitLog(out).length};
       if (onTarget && isDirectHit(pushed, kwArgs)) pushed.hit = ++hits;
       if (pushed.kind === 'move') {
         move = pushed;
@@ -251,7 +256,12 @@ export class BattleSession {
   }
 
   private frame(): Frame {
-    return {me: this.frameMon(this.client.p1.active[0]), foe: this.frameMon(this.client.p2.active[0])};
+    const {p1, p2} = this.client;
+    const conditions = (side: typeof p1) => sideConditions(side.sideConditions, side.foe.sideConditions);
+    return {
+      me: this.frameMon(p1.active[0]), foe: this.frameMon(p2.active[0]),
+      field: frameField(fieldView(this.client.field), conditions(p1), conditions(p2)),
+    };
   }
 
   private frameMon(p: ClientPokemon | null | undefined): FrameMon | null {
