@@ -26,6 +26,12 @@ function pickChoice(view: BattleView, rng: PRNG): string {
   return `move ${moves[rng.random(moves.length)].slot}${tera}`;
 }
 
+function firstDiff(a: string[], b: string[]) {
+  const k = a.findIndex((line, j) => line !== b[j]);
+  const at = k < 0 ? Math.min(a.length, b.length) : k;
+  return `at line ${at}: ${JSON.stringify(a.slice(at - 2, at + 2))} vs ${JSON.stringify(b.slice(at - 2, at + 2))}`;
+}
+
 function fail(msg: string): never {
   console.error(`FAIL: ${msg}`);
   process.exit(1);
@@ -84,7 +90,8 @@ for (let i = 0; i < n; i++) {
   }
   const init = {playerTeam: pz.player, aiTeam: pz.ai, battleSeed: PRNG.generateSeed(), aiSeed: PRNG.generateSeed()};
   const s = new BattleSession(init);
-  const rng = new PRNG(PRNG.generateSeed());
+  const choiceSeed = PRNG.generateSeed();
+  const rng = new PRNG(choiceSeed);
   let step = s.start();
   frame = noFrame();
   checkEvents(step, `at start on ${pz.date}`);
@@ -149,10 +156,12 @@ for (let i = 0; i < n; i++) {
     if (line === '>forcelose p1') rstep = resumed.forfeit();
     else if (line.startsWith('>p1 ')) rstep = resumed.choose(line.slice(4));
   }
-  const strip = (log: string[]) => log.filter(l => !l.startsWith('|t:|')).join('\n');
-  if (resumed.inputLog.join('\n') !== s.inputLog.join('\n')) fail(`resumed input log diverged in battle ${i} (cut ${cut})`);
-  if (strip(resumed.sim.log) !== strip(s.sim.log)) fail(`resumed sim log diverged in battle ${i}`);
-  if (resumed.log.join("\n") !== s.log.join("\n")) { const k = s.log.findIndex((l, j) => l !== resumed.log[j]); fail(`resumed formatted log diverged in battle ${i} at ${k}: ${JSON.stringify(s.log.slice(k - 2, k + 2))} vs ${JSON.stringify(resumed.log.slice(k - 2, k + 2))}`); }
+  const strip = (log: string[]) => log.filter(l => !l.startsWith('|t:|'));
+  const repro = `on ${pz.date}, cut ${cut} of ${s.inputLog.length}, seeds ${JSON.stringify({battle: init.battleSeed, ai: init.aiSeed, choices: choiceSeed})}`;
+  if (resumed.inputLog.join('\n') !== s.inputLog.join('\n')) fail(`resumed input log diverged in battle ${i} ${repro} ${firstDiff(s.inputLog, resumed.inputLog)}`);
+  const simLog = strip(s.sim.log), resumedSimLog = strip(resumed.sim.log);
+  if (resumedSimLog.join('\n') !== simLog.join('\n')) fail(`resumed sim log diverged in battle ${i} ${repro} ${firstDiff(simLog, resumedSimLog)}`);
+  if (resumed.log.join('\n') !== s.log.join('\n')) fail(`resumed formatted log diverged in battle ${i} ${repro} ${firstDiff(s.log, resumed.log)}`);
   if (cut < s.inputLog.length && JSON.stringify(rstep.events) !== JSON.stringify(step.events)) {
     fail(`resumed events for the last step differ in battle ${i}`);
   }
