@@ -235,6 +235,7 @@ button.danger { background: var(--foe); border-color: var(--foe); color: #fff; }
   content: ''; position: absolute; left: 8%; right: 8%; bottom: 3px; height: 18px; border-radius: 50%; background: var(--platform);
 }
 .platform .sprite { position: relative; z-index: 1; }
+.sprite-space { visibility: hidden; }
 .stage .platform .sprite { width: 80px !important; height: 80px !important; }
 
 .tera-mon { position: relative; z-index: 1; display: inline-flex; }
@@ -265,6 +266,9 @@ button.danger { background: var(--foe); border-color: var(--foe); color: #fff; }
   background: var(--surface); box-shadow: var(--shadow);
 }
 .me-row .infobox { justify-self: end; }
+.info-stack { display: grid; }
+.info-stack > * { grid-area: 1 / 1; min-width: 0; }
+.info-ghost { visibility: hidden; }
 .mon-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .mon-name { font: 700 15px/18px var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; margin-right: auto; }
 .known {

@@ -1,6 +1,6 @@
 'use client';
 
-import {useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode} from 'react';
+import {useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode} from 'react';
 import type {BattleResult, BattleView, ConditionView, Frame, FrameMon, MoveOption, PokemonView, Prompt, SideView, TurnEvent} from '@/engine/view';
 import {STATUS_LABELS, boostLabel, hpColor, hpPercent, typeVars} from './format';
 import {Sprite} from './Sprite';
@@ -51,6 +51,9 @@ export function BattleScreen(props: Props) {
   const playback = usePlayback(events, view, animations);
   const {frame, group, before, playing, skip, seen} = playback;
   const shown = frame && seen ? playedView(view, playback.startView ?? view, frame, seen) : view;
+  const {turnFrames, startView} = playback;
+  const reserve = useMemo(() => (turnFrames ? turnInfoStates(view, startView ?? view, turnFrames) : undefined),
+    [view, startView, turnFrames]);
   // The prompt just answered stays until the turn has played, so the controls don't change shape at the click.
   const prompt = playing && playback.startView ? playback.startView.prompt : view.prompt;
   useEffect(() => {
@@ -91,7 +94,7 @@ export function BattleScreen(props: Props) {
           <button className="quiet" aria-expanded={logExpanded} aria-controls="battle-log" onClick={toggleLog}>Log</button>
         </div>
       </header>
-      <Stage view={shown} playing={playing} group={group} exits={exitsOf(group, before, frame)}
+      <Stage view={shown} reserve={reserve} playing={playing} group={group} exits={exitsOf(group, before, frame)}
         onClickCapture={skipOnTap} />
       <LastTurn lines={latest} revealed={playback.revealed} stagger={!playback.played} onClickCapture={skipOnTap} />
       {view.result && !playing ? (
@@ -257,17 +260,20 @@ function Ground() {
 const hasSub = (p: PokemonView) => p.volatiles.some(v => v.id === 'substitute');
 
 // While a turn plays, the screen shows what has happened so far: the frame's actives and field, and each
-// Pokémon as last seen, over the view from before the turn. Turns left count down when the turn ends, so they
-// come from before the turn, or from after it for a condition this turn started.
+// Pokémon as last seen, over the view from before the turn. What a turn reveals (moves, abilities, items) and
+// turns left change when it ends, so they come from before the turn, or from after it for what the turn brought.
 function playedView(view: BattleView, start: BattleView, frame: Frame, seen: Seen): BattleView {
   const fieldOf = (v: BattleView) => [v.field.weather, v.field.terrain, ...v.field.pseudoWeather];
   const fieldTimed = (c: ConditionView) => timed(c, fieldOf(start), fieldOf(view));
-  const side = (key: 'me' | 'foe'): SideView => ({
-    ...view[key],
-    active: shownMon(view[key], frame[key]),
-    team: playedTeam(view[key].team, start[key].team, seen[key], frame[key]?.name),
-    conditions: frame.field[key].map(c => timed(c, start[key].conditions, view[key].conditions)),
-  });
+  const side = (key: Side): SideView => {
+    const known = knownBefore(view, start, key);
+    return {
+      ...known,
+      active: shownMon(known, frame[key]),
+      team: playedTeam(known.team, start[key].team, seen[key], frame[key]?.name),
+      conditions: conditionsAt(view, start, frame, key),
+    };
+  };
   const {weather, terrain, pseudoWeather} = frame.field;
   return {
     ...view,
@@ -276,6 +282,27 @@ function playedView(view: BattleView, start: BattleView, frame: Frame, seen: See
     foe: side('foe'),
     field: {weather: weather && fieldTimed(weather), terrain: terrain && fieldTimed(terrain), pseudoWeather: pseudoWeather.map(fieldTimed)},
   };
+}
+
+type Side = 'me' | 'foe';
+
+const knownBefore = (view: BattleView, start: BattleView, key: Side): SideView =>
+  ({...view[key], team: view[key].team.map(p => start[key].team.find(s => s.name === p.name) ?? p)});
+
+const conditionsAt = (view: BattleView, start: BattleView, frame: Frame, key: Side) =>
+  frame.field[key].map(c => timed(c, start[key].conditions, view[key].conditions));
+
+/** Each info box's states over a turn's frames, and after it. */
+function turnInfoStates(view: BattleView, start: BattleView, frames: Frame[]): Record<Side, InfoState[]> {
+  const states = (key: Side) => {
+    const known = knownBefore(view, start, key);
+    const all = [
+      ...frames.map(frame => ({active: shownMon(known, frame[key]), conditions: conditionsAt(view, start, frame, key)})),
+      {active: view[key].active, conditions: view[key].conditions},
+    ];
+    return [...new Map(all.map(s => [JSON.stringify(s), s])).values()];
+  };
+  return {me: states('me'), foe: states('foe')};
 }
 
 function timed(c: ConditionView, before: (ConditionView | undefined)[], after: (ConditionView | undefined)[]): ConditionView {
@@ -317,8 +344,9 @@ function exitsOf(group: TurnEvent[] | null, before: Frame | null, frame: Frame |
   return {[cue.side]: {mon, how: cue.kind}};
 }
 
-function Stage({view, playing, group, exits, onClickCapture}: {
+function Stage({view, reserve, playing, group, exits, onClickCapture}: {
   view: BattleView;
+  reserve?: Record<Side, InfoState[]>;
   playing: boolean;
   group: TurnEvent[] | null;
   exits: Partial<Record<'me' | 'foe', Exit>>;
@@ -339,34 +367,39 @@ function Stage({view, playing, group, exits, onClickCapture}: {
       <Ground />
       <StageEffects field={view.field} />
       <div className="stage-row foe-row">
-        <InfoBox side={view.foe} active={foe} foe />
+        <InfoBox side={view.foe} active={foe} reserve={reserve?.foe} foe />
         <div className="platform" data-side="foe">
           <PlatformEffects side={view.foe} />
           {exits.foe && <Leaving key={`${exits.foe.how}-${exits.foe.mon.name}`} exit={exits.foe} />}
-          {foe && (
+          {foe ? (
             <WithPokemonTip p={foe} foe tapToggle tabIndex={0} role="button" aria-label={`Details: opposing ${foe.species}`}>
               <Sprite key={`foe-${foe.name}`} species={foe.species} size={96} type={foe.types[0]}
                 hp={foe.hp} enter="foe" afterRecall={exits.foe?.how === 'switch'} tera={foe.terastallized} substitute={hasSub(foe)} />
             </WithPokemonTip>
-          )}
+          ) : <SpriteSpace />}
         </div>
       </div>
       <div className="stage-row me-row">
         <div className="platform" data-side="me">
           <PlatformEffects side={view.me} />
           {exits.me && <Leaving key={`${exits.me.how}-${exits.me.mon.name}`} exit={exits.me} back />}
-          {me && (
+          {me ? (
             <WithPokemonTip p={me} tapToggle tabIndex={0} role="button" aria-label={`Details: your ${me.species}`}>
               <Sprite key={`me-${me.name}`} species={me.disguise ?? me.species} size={112} back type={me.types[0]}
                 hp={me.hp} enter="me" afterRecall={exits.me?.how === 'switch'} tera={me.terastallized} substitute={hasSub(me)} />
             </WithPokemonTip>
-          )}
+          ) : <SpriteSpace />}
         </div>
-        <InfoBox side={view.me} active={me} />
+        <InfoBox side={view.me} active={me} reserve={reserve?.me} />
       </div>
       <MoveFx group={group} playing={playing} />
     </section>
   );
+}
+
+// An empty platform keeps an occupied one's height (the sprite's line box included), so a send-out doesn't grow it.
+function SpriteSpace() {
+  return <span className="sprite-space" aria-hidden><span className="sprite" /></span>;
 }
 
 function Leaving({exit: {mon, how}, back}: {exit: Exit; back?: boolean}) {
@@ -377,11 +410,26 @@ function Leaving({exit: {mon, how}, back}: {exit: Exit; back?: boolean}) {
   );
 }
 
-function InfoBox({side, active: p, foe}: {side: SideView; active: PokemonView | null; foe?: boolean}) {
+interface InfoState {
+  active: PokemonView | null;
+  conditions: ConditionView[];
+}
+
+// Hidden copies of every state the box reaches this turn share its grid cell, so it is as tall as the tallest
+// from the start and the stage doesn't grow mid-turn.
+function InfoBox({side, active, reserve, foe}: {side: SideView; active: PokemonView | null; reserve?: InfoState[]; foe?: boolean}) {
+  const details = ({active: p, conditions}: InfoState) => (
+    <>
+      {p ? <ActiveDetails p={p} foe={foe} /> : <p className="muted small">{foe ? 'Choosing…' : 'No Pokémon active'}</p>}
+      <SideConditions conditions={conditions} owner={foe ? 'the opponent’s side' : 'your side'} />
+    </>
+  );
   return (
     <div className="infobox">
-      {p ? <ActiveDetails p={p} foe={foe} /> : <p className="muted small">{foe ? 'Choosing…' : 'No Pokémon active'}</p>}
-      <SideConditions conditions={side.conditions} owner={foe ? 'the opponent’s side' : 'your side'} />
+      <div className="info-stack">
+        <div>{details({active, conditions: side.conditions})}</div>
+        {reserve?.map((state, i) => <div key={i} className="info-ghost" aria-hidden>{details(state)}</div>)}
+      </div>
       {foe && <FoeRoster side={side} />}
     </div>
   );

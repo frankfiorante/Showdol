@@ -38,6 +38,8 @@ export interface Playback {
   startView: BattleView | null;
   /** Each Pokémon seen in this turn's frames so far, by name, as last seen. Fainted only once its faint has played. */
   seen: Seen | null;
+  /** Every frame of the turn being played, so what changes size during it can be sized for all of them. */
+  turnFrames: Frame[] | null;
   /** How many of the step's log lines to show while playing. */
   revealed: number | undefined;
   playing: boolean;
@@ -130,12 +132,18 @@ export function usePlayback(events: TurnEvent[], view: BattleView | null, enable
   const skip = useCallback(() => setRun(null), []);
   const group = useMemo(() => (run && run.from >= 0 ? run.events.slice(run.from, run.pos + 1) : null), [run]);
   const seen = useMemo(() => run && seenSoFar(run), [run]);
+  const runEvents = run?.events, runStart = run?.start;
+  const turnFrames = useMemo(
+    () => (runEvents && runStart ? [runStart, ...runEvents.flatMap(e => (e.frame ? [e.frame] : []))] : null),
+    [runEvents, runStart],
+  );
   return {
     frame: run && frameAt(run, run.pos),
     group,
     before: run && frameAt(run, run.from - 1),
     startView: run?.startView ?? null,
     seen,
+    turnFrames,
     revealed: run ? (run.pos >= 0 ? run.events[run.pos].logEnd : 0) : undefined,
     playing: !!run,
     played,

@@ -281,6 +281,15 @@ Checked in Chrome with an auto-playing sampler in a same-origin iframe: 114 turn
 
 Checked in Chrome at 390×844 with forced teams: Stealth Rock, Sticky Web, Spikes, Toxic Spikes (both layers), Rain Dance, Sunny Day replacing rain, Grassy Terrain and Trick Room each appeared on their own line. "The rain stopped." and "The harsh sunlight faded." removed the weather on that line. Defog cleared Spikes, Stealth Rock and Sticky Web one line at a time. Over 3 random practice games (80 turns), nothing in the roster, foe icons, field or chips changed before the turn's first line. All 23 faints showed in the roster on the faint's step, and all 3 new foe icons appeared on their "AI sent out" line. No console errors.
 
+#### Phones (Dec 13, 2026)
+
+All five batches tested on the Dev iPhone (Safari 15.6, 375×548, Reduce Motion on) and the Galaxy Note 8 (Chrome, 411×751), with the forced teams below. With Reduce Motion on, a turn goes straight to its end state with no effects or flash. With motion forced on from JS, every fix behaves as it does in Chrome. Two problems turned up and are fixed:
+
+- **What a turn reveals showed at the click.** The foe's info box took its known moves, ability and item from the end-of-turn view. While playing, they now come from the view before the turn (`knownBefore`), so they appear when the turn ends.
+- **The stage grew mid-turn on phones.** There the stage takes its content's height, so a chip appearing in an info box (Substitute, Spikes, a boost that wraps) pushed the moves down 16–24px. Each info box now stacks hidden copies of every state it reaches this turn, and its end state, in one grid cell (`.info-stack`), so it is as tall as the tallest from the click. The stage can still grow once at the click, on turns that need it (chosen over always reserving the space). An empty platform also keeps an occupied one's height (`SpriteSpace`): the sprite's line box made it 3px taller, which grew the stage when a replacement came in.
+
+Checked with the layout sampler: at 375×548, 90 random turns had no change partway through a turn, and 20 grew once at the click. At 390×844, 50 turns had no change at all. On both phones the forced games changed the layout only at the click.
+
 #### Testing the forced cases
 
 Random games rarely hit these cases. The fourth QA session forced them in Practice by intercepting the worker's `teams` reply in the page and returning hand-built teams. Pack them with `Teams.pack(Teams.import(text))` from `@pkmn/sim`; `gen9randombattle` doesn't validate teams, so any species can have any moves. A one-Pokémon AI team stops the AI from switching away from the matchup.
