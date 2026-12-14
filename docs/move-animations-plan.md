@@ -177,7 +177,7 @@ Population Bomb missing on its first hit sidesteps correctly.
 
 **Not covered yet:** the Dev iPhone. Motor Drive, Lightning Rod and Water Absorb weren't tried, but they work like Volt Absorb and Sap Sipper.
 
-### Phase 2 fixes (A, B and C done)
+### Phase 2 fixes (A to D done)
 
 _Drafted Dec 13, 2026, from the findings above (#1–#13)._ Five batches, A to E, in the order below. Each one ends like a phase: typecheck, the checks, a Chrome test, then a pause for the user's approval and a commit. A and B touch different files, so they can go to separate agents.
 
@@ -251,6 +251,15 @@ Three things change height when a move is picked:
 4. A prompt that changes shape at the end of the turn (moves → "Choose your next Pokémon") will still resize things then. At phone width, give `.battle-moves` a min-height equal to the 2×2 move grid so the stage doesn't grow.
 
 **Done when** the sampler from the QA sessions shows the stage height and the move-button top unchanged at the click on every turn, at 390×844 and at desktop width.
+
+**How D differs from the plan:**
+
+- E1 came forward: `usePlayback` exposes `startView`, and `Controls` takes the prompt from it while playing. While waiting or playing, a switch prompt's "Choose your next Pokémon" keeps its space but is hidden.
+- `LastTurn` is 95px tall (132px from 720px of height) and no longer renders lines that haven't played, since nothing needs their space now.
+- `Stage`'s `floor` stays. At 390×844 and on desktop the page is taller than the screen, so the stage takes its content's height, and a faint mid-turn would still shrink it.
+- `.battle-moves` holds the move grid's height below 900px wide. On desktop the moves sit in their own grid row, so nothing above them moves.
+
+Checked in Chrome with an auto-playing sampler in a same-origin iframe: 114 turns at 390×844 (26 of them switches), 206 at 1280×800 and 134 at 375×667. On none did the stage height, the move area's top or `LastTurn`'s height change at the click or while the turn played, apart from three cases. On one desktop turn the move area glided about 50px up and back while the stage held still. It came before scroll tracking was added and didn't recur. On two turns at 375×667 the stage grew 12px mid-turn: the known shift where taller info-box content makes it grow. Between turns, the size changed only when the result panel appeared.
 
 #### E. Nothing shows early (#4, #5)
 

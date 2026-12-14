@@ -1,7 +1,7 @@
 'use client';
 
 import {useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode} from 'react';
-import type {BattleResult, BattleView, ConditionView, Frame, FrameMon, MoveOption, PokemonView, SideView, TurnEvent} from '@/engine/view';
+import type {BattleResult, BattleView, ConditionView, Frame, FrameMon, MoveOption, PokemonView, Prompt, SideView, TurnEvent} from '@/engine/view';
 import {STATUS_LABELS, boostLabel, hpColor, hpPercent, typeVars} from './format';
 import {Sprite} from './Sprite';
 import {WithPokemonTip} from './PokemonTip';
@@ -50,6 +50,8 @@ export function BattleScreen(props: Props) {
   } = props;
   const playback = usePlayback(events, view, animations);
   const {frame, group, before, playing, skip} = playback;
+  // The prompt just answered stays until the turn has played, so the controls don't change shape at the click.
+  const prompt = playing && playback.startView ? playback.startView.prompt : view.prompt;
   useEffect(() => {
     if (!playing) return;
     const onKey = (e: KeyboardEvent) => {
@@ -97,7 +99,7 @@ export function BattleScreen(props: Props) {
         <ResultPanel result={view.result} puzzleNumber={puzzleNumber} par={par} rematch={rematch} onDone={onDone}
           onNewGame={onNewGame} onRematch={onRematch} />
       ) : (
-        <Controls view={view} pending={pending} playing={playing} onSkip={skip} notice={notice} onChoose={onChoose} onForfeit={onForfeit}
+        <Controls view={view} prompt={prompt} pending={pending} playing={playing} onSkip={skip} notice={notice} onChoose={onChoose} onForfeit={onForfeit}
           forfeitNote={puzzleNumber === undefined ? 'End this practice game?'
             : rematch ? 'End this rematch? Your daily result stays the same.' : 'Forfeit counts as a loss.'} />
       )}
@@ -402,21 +404,18 @@ function LastTurn({lines, revealed, stagger, onClickCapture}: {
   onClickCapture?: (e: React.MouseEvent) => void;
 }) {
   const ref = useRef<HTMLElement>(null);
-  // Lines not yet played still take their space, so the box doesn't grow and push the controls down.
-  const shown = lines.flatMap((line, i) =>
-    /^== Turn \d+ ==$/.test(line) || /^Battle started/.test(line) ? [] : [{line, hidden: revealed !== undefined && i >= revealed}]);
-  const visible = shown.filter(l => !l.hidden).length;
+  const shown = lines.slice(0, revealed).filter(line => !/^== Turn \d+ ==$/.test(line) && !/^Battle started/.test(line));
   useLayoutEffect(() => {
     const box = ref.current;
-    const newest = box?.children[visible - 1];
+    const newest = box?.lastElementChild;
     if (!box || !newest || revealed === undefined) return;
     const bottom = newest.getBoundingClientRect().bottom - box.getBoundingClientRect().top + box.scrollTop;
     if (bottom > box.scrollTop + box.clientHeight) box.scrollTo({top: bottom - box.clientHeight, behavior: 'smooth'});
-  }, [visible, revealed]);
+  }, [shown.length, revealed]);
   return (
     <section className="last-turn" aria-live="polite" key={lines.join('\n')} ref={ref} onClickCapture={onClickCapture}>
-      {shown.map(({line, hidden}, i) => (
-        <div key={i} className={`${lineClass(line)} ${hidden ? 'unrevealed' : 'reveal'}`}
+      {shown.map((line, i) => (
+        <div key={i} className={`${lineClass(line)} reveal`}
           style={stagger ? {animationDelay: `${Math.min(i, 12) * 120}ms`} : undefined}>
           {renderLine(line.trim())}
         </div>
@@ -425,8 +424,9 @@ function LastTurn({lines, revealed, stagger, onClickCapture}: {
   );
 }
 
-function Controls({view, pending, playing, onSkip, notice, onChoose, onForfeit, forfeitNote}: {
+function Controls({view, prompt, pending, playing, onSkip, notice, onChoose, onForfeit, forfeitNote}: {
   view: BattleView;
+  prompt: Prompt | null;
   pending: boolean;
   playing: boolean;
   onSkip: () => void;
@@ -437,7 +437,6 @@ function Controls({view, pending, playing, onSkip, notice, onChoose, onForfeit, 
 }) {
   const [tera, setTera] = useState(false);
   const [confirmForfeit, setConfirmForfeit] = useState(false);
-  const prompt = view.prompt;
   // Reset the toggle each turn (and so once Tera has been used).
   useEffect(() => setTera(false), [view.turn]);
 
@@ -448,8 +447,8 @@ function Controls({view, pending, playing, onSkip, notice, onChoose, onForfeit, 
   return (
     <>
       <div className="battle-moves">
-        {!pending && prompt?.kind === 'switch' && (
-          <p className={`prompt-line ${playing ? 'unrevealed' : ''}`}>
+        {prompt?.kind === 'switch' && (
+          <p className={`prompt-line ${pending || playing ? 'unrevealed' : ''}`}>
             {prompt.reviving ? 'Choose a fainted Pokémon to revive' : 'Choose your next Pokémon'}
           </p>
         )}

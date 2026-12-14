@@ -15,6 +15,7 @@ function duration(e: TurnEvent) {
 
 interface Run {
   events: TurnEvent[];
+  startView: BattleView | null;
   start: Frame;
   /** The current group of events: its first (the cue) and last index. */
   from: number;
@@ -30,6 +31,8 @@ export interface Playback {
   group: TurnEvent[] | null;
   /** The actives just before `group`, so a fainting or switched-out Pokémon can still be drawn leaving. */
   before: Frame | null;
+  /** The view from before the step, while playing. */
+  startView: BattleView | null;
   /** How many of the step's log lines to show while playing. */
   revealed: number | undefined;
   playing: boolean;
@@ -87,7 +90,7 @@ export function usePlayback(events: TurnEvent[], view: BattleView | null, enable
     if (seen.events !== events) {
       const play = events.length > 0 && !reduced && enabled;
       setPlayed(play);
-      setRun(play ? {events, start: frameOf(seen.view), from: -1, pos: -1, wait: 0} : null);
+      setRun(play ? {events, startView: seen.view, start: frameOf(seen.view), from: -1, pos: -1, wait: 0} : null);
     }
   }
   if (run && !enabled) setRun(null);
@@ -104,6 +107,7 @@ export function usePlayback(events: TurnEvent[], view: BattleView | null, enable
     frame: run && frameAt(run, run.pos),
     group,
     before: run && frameAt(run, run.from - 1),
+    startView: run?.startView ?? null,
     revealed: run ? (run.pos >= 0 ? run.events[run.pos].logEnd : 0) : undefined,
     playing: !!run,
     played,
