@@ -128,12 +128,10 @@ button.danger { background: var(--foe); border-color: var(--foe); color: #fff; }
 .stage .sprite.monogram { font-size: 28px; }
 @keyframes enter-foe { from { opacity: 0; translate: 24px 0; } to { opacity: 1; translate: 0 0; } }
 @keyframes enter-me { from { opacity: 0; translate: -24px 0; } to { opacity: 1; translate: 0 0; } }
-@keyframes hit { 0%, 100% { opacity: 1; } 20%, 60% { opacity: 0.2; } 40%, 80% { opacity: 1; } }
 .sprite.enter-foe { animation: enter-foe .35s ease-out; }
 .sprite.enter-me { animation: enter-me .35s ease-out; }
 /* Recall and send-out together fit the playback's 400ms switch step. */
 .sprite.after-recall { animation-duration: .25s; animation-delay: .15s; animation-fill-mode: backwards; }
-.sprite.hit { animation: hit .45s linear; }
 @keyframes sub-in { from { opacity: 0; scale: .6; } }
 .sprite.substitute:not(.enter-foe):not(.enter-me) { animation: sub-in .25s ease-out; }
 .platform > .leaving { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; display: flex; justify-content: center; pointer-events: none; }
@@ -222,9 +220,12 @@ button.danger { background: var(--foe); border-color: var(--foe); color: #fff; }
 .fx-orb { border-radius: 50%; background: radial-gradient(circle at 42% 40%, #fff 0 20%, var(--c) 52%, var(--c-fade) 72%); }
 .fx-flash { border-radius: 50%; background: radial-gradient(circle, #fff 0 35%, rgba(255, 255, 255, 0) 70%); }
 .fx-ring { border-radius: 50%; border: 3px solid var(--c); box-shadow: 0 0 8px var(--c), inset 0 0 8px var(--c); }
+/* The blocked ring is white, which needs a dark edge to show on the light stage. */
+.fx-ring.blocked { box-shadow: 0 0 0 1.5px var(--c-dark), inset 0 0 0 1.5px var(--c-dark), 0 0 8px var(--c-dark); }
 @media (prefers-color-scheme: dark) {
   .move-fx > div { --fx-edge: var(--c-light); --fx-core: #ffffff; }
   .fx-ring { border-color: var(--c-light); }
+  .fx-ring.blocked { box-shadow: 0 0 8px var(--c), inset 0 0 8px var(--c); }
 }
 .stage-row { display: grid; gap: 6px; }
 .foe-row { grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
@@ -523,12 +524,12 @@ textarea.code { margin: 8px 0; }
   .roster-slot .sprite { width: 34px !important; height: 34px !important; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sprite.enter-foe, .sprite.enter-me, .sprite.hit, .sprite.substitute, .reveal, .tera-sheen, .tera-gem { animation: none; }
+  .sprite.enter-foe, .sprite.enter-me, .sprite.substitute, .reveal, .tera-sheen, .tera-gem { animation: none; }
   .hpbar > div, .disclosure summary::after { transition: none; }
   .move-fx, .leaving { display: none; }
 }
 /* The battle's Animations toggle, switched off: the same as reduced motion. */
-.battle.still :is(.sprite.enter-foe, .sprite.enter-me, .sprite.hit, .sprite.substitute, .reveal, .tera-sheen, .tera-gem) { animation: none; }
+.battle.still :is(.sprite.enter-foe, .sprite.enter-me, .sprite.substitute, .reveal, .tera-sheen, .tera-gem) { animation: none; }
 .battle.still .hpbar > div { transition: none; }
 .battle.still :is(.move-fx, .leaving) { display: none; }
 

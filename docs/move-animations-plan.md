@@ -177,7 +177,7 @@ Population Bomb missing on its first hit sidesteps correctly.
 
 **Not covered yet:** the Dev iPhone. Motor Drive, Lightning Rod and Water Absorb weren't tried, but they work like Volt Absorb and Sap Sipper.
 
-### Phase 2 fixes (plan, not started)
+### Phase 2 fixes (A and B done)
 
 _Drafted Dec 13, 2026, from the findings above (#1–#13)._ Five batches, A to E, in the order below. Each one ends like a phase: typecheck, the checks, a Chrome test, then a pause for the user's approval and a commit. A and B touch different files, so they can go to separate agents.
 
@@ -214,6 +214,19 @@ Replace `Sprite`'s `hit` state, class and 450ms timer with a Web Animations call
 - Remove `.sprite.hit` and its keyframes from `globals.css`, including the two reduced-motion lists that name it.
 
 **Done when** Leftovers or a drain right after a hit leaves no `hit` class, the next hit flashes, each hit of Icicle Spear flashes, and putting up a Substitute doesn't flash the doll.
+
+**How A and B differ from the plan:**
+
+- `@pkmn/protocol` rewrites Protect's `-activate|…|move: Protect` (and Quick Guard, Wide Guard, Crafty Shield, Mat Block, Psychic Terrain) as `-block`, so `moveOutcome` in `session.ts` matches both forms.
+- Boosting absorbers (Sap Sipper, Storm Drain, Lightning Rod and the like) log `-ability|<target>|Sap Sipper|boost` and then a plain `-boost`, so `-ability` lines count too.
+- The sim logs a blank line (parsed as `done`) before end-of-turn effects, and that ends the move's window, so a Dry Skin heal in the rain isn't read as an absorb. A new `move` or `turn` line ends it too. Once a move has landed a hit, later lines can't give it an outcome, so Population Bomb missing on hit 4 still plays its earlier hits.
+- `[still]` moves never get an outcome. The move's own `[miss]` flag became `outcome: 'missed'`, and the `miss` field is gone.
+- A sub-breaking hit is a `sub` event with `action: 'end'`, and it gets a hit count. Dragon Darts breaking a sub on dart 1 plays the move, then the doll fading (300ms), then dart 2 with a small burst.
+- Later hits (`hit` ≥ 2) take 220ms. `MoveFx` remembers the group's move and plays a 0.6× burst, plus a half-length lunge (160ms) for physical moves. No crit flash or shake on later hits.
+- Paying for a Substitute: the `-start` comes before the `-damage`, so the doll is already up when the HP drops and nothing flashes.
+- The white `blocked` ring gets a gray edge in light mode (`.fx-ring.blocked`), since plain white barely showed on the pale stage.
+
+Checked in Chrome at 390×844 with forced teams: Protect, Spiky Shield and Baneful Bunker blocks (including Thunder Wave into Spiky Shield) and a Protect that failed and let the hit through. Volt Absorb at full HP and below it, Flash Fire, Sap Sipper (Leech Seed and Bullet Seed), Storm Drain, and Thunder Wave on a paralyzed target. Triple Axel (3 hits), Icicle Spear breaking a sub on hit 2 and then 3 more hits, and Dragon Darts breaking a sub on dart 1. No hit flash with the Animations toggle off, and no console errors. Over 300 random games, every outcome landed on a sensible move (Ghost immunities, Thunder Wave and Spore failing on statused targets, Earthquake into Earth Eater).
 
 #### C. Sprite index (#9, #11)
 

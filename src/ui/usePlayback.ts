@@ -4,7 +4,14 @@ import {useCallback, useEffect, useMemo, useState, useSyncExternalStore} from 'r
 import type {BattleView, Frame, FrameMon, PokemonView, TurnEvent} from '@/engine/view';
 
 const DURATION: Partial<Record<TurnEvent['kind'], number>> = {move: 500, damage: 350, heal: 350, faint: 400, switch: 400};
-const duration = (e: TurnEvent) => DURATION[e.kind] ?? 0;
+const LATER_HIT = 220;
+const SUB_CHANGE = 300;
+
+function duration(e: TurnEvent) {
+  if (e.kind === 'sub' && e.action !== 'hit') return SUB_CHANGE;
+  if ((e.kind === 'damage' || e.kind === 'sub') && (e.hit ?? 0) >= 2) return LATER_HIT;
+  return DURATION[e.kind] ?? 0;
+}
 
 interface Run {
   events: TurnEvent[];

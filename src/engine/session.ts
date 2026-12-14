@@ -181,19 +181,33 @@ export class BattleSession {
     const lines = extractChannelMessages(fresh.join('\n'), [1])[1];
     let out = '';
     const events: TurnEvent[] = [];
+    let move: TurnEvent | null = null;
+    let hits = 0;
     for (const line of lines) {
       const {args, kwArgs} = Protocol.parseBattleLine(line);
       const text = this.formatter.formatText(args as never, kwArgs as never);
       if (text) out += text;
       this.client.add(args as never, kwArgs as never);
       if (args[0] === 'upkeep') this.dropFizzledFutureAttacks();
+      // The sim logs a blank line (`done`) before end-of-turn effects, so a Dry Skin heal there isn't an absorb.
+      if (args[0] === 'move' || args[0] === 'turn' || args[0] === 'done') move = null;
       const event = this.turnEvent(args as string[], kwArgs as Record<string, unknown>);
+      const aimed = move?.target && !move.still && !move.notarget && move.target !== move.side ? move : null;
+      const onTarget = !!aimed && sideOf(args[1] as string) === aimed.target;
+      const outcome = aimed && !hits && !aimed.outcome && moveOutcome(args as string[], kwArgs, onTarget);
+      if (aimed && outcome) aimed.outcome = outcome;
       const frame = this.frame();
       const key = JSON.stringify(frame);
       const changed = key !== this.lastFrame;
       this.lastFrame = key;
       if (!event && !changed) continue;
-      events.push({...(event ?? {kind: 'other'}), ...(changed && {frame}), logEnd: splitLog(out).length});
+      const pushed: TurnEvent = {...(event ?? {kind: 'other'}), ...(changed && {frame}), logEnd: splitLog(out).length};
+      if (onTarget && isDirectHit(pushed, kwArgs)) pushed.hit = ++hits;
+      if (pushed.kind === 'move') {
+        move = pushed;
+        hits = 0;
+      }
+      events.push(pushed);
     }
     // The client never gets |request| data: the player's side comes straight from the sim, and a client that's a
     // pure function of the log formats a resumed battle exactly like a live one.
@@ -205,15 +219,16 @@ export class BattleSession {
   private turnEvent(args: string[], kwArgs: Record<string, unknown>): Omit<TurnEvent, 'logEnd'> | null {
     const [cmd, ident] = args;
     if (cmd === 'move') {
-      const flags = {still: !!kwArgs.still, miss: !!kwArgs.miss, notarget: !!kwArgs.notarget};
+      const flags = {still: !!kwArgs.still, notarget: !!kwArgs.notarget};
       return {
         kind: 'move', side: sideOf(ident), target: sideOf(args[3]), move: args[2], ...this.loggedMoveTyping(ident),
         ...Object.fromEntries(Object.entries(flags).filter(([, on]) => on)),
+        ...(kwArgs.miss && !kwArgs.still ? {outcome: 'missed'} : {}),
       };
     }
     if (cmd === '-miss') return {kind: 'miss', side: sideOf(ident), target: sideOf(args[2])};
     if ((cmd === '-start' || cmd === '-end' || cmd === '-activate') && /Substitute$/.test(args[2] ?? '')) {
-      return {kind: 'sub', side: sideOf(ident)};
+      return {kind: 'sub', side: sideOf(ident), action: cmd === '-start' ? 'start' : cmd === '-end' ? 'end' : 'hit'};
     }
     if (cmd === '-sethp') return {kind: this.hpRose(ident) ? 'heal' : 'damage', side: sideOf(ident)};
     const kind = EVENT_KINDS[cmd];
@@ -599,6 +614,26 @@ const EVENT_KINDS: Record<string, TurnEventKind> = {
   '-terastallize': 'tera',
   ...Object.fromEntries(BOOST_COMMANDS.map(c => [c, 'boost' as const])),
 };
+
+const GUARDS = /^move: (Protect|Quick Guard|Wide Guard|Crafty Shield|Mat Block|Max Guard|Psychic Terrain)$/;
+const ABSORBERS =
+  /^(ability: )?(Volt Absorb|Water Absorb|Dry Skin|Earth Eater|Flash Fire|Lightning Rod|Storm Drain|Motor Drive|Sap Sipper|Well-Baked Body|Wind Rider)$/;
+
+// Every Protect variant blocks with `-activate|<target>|move: Protect`, which the parser turns into `-block`.
+// Boosting absorbers (Sap Sipper, Storm Drain...) announce themselves with `-ability|<target>|<name>|boost`.
+function moveOutcome([cmd, , effect]: string[], kwArgs: Record<string, unknown>, onTarget: boolean): TurnEvent['outcome'] {
+  if (cmd === '-miss') return 'missed';
+  if (cmd === '-fail') return 'failed';
+  if (!onTarget) return undefined;
+  const absorbLine = cmd === '-start' || cmd === '-ability';
+  if (ABSORBERS.test(String(kwArgs.from ?? '')) || (absorbLine && ABSORBERS.test(effect ?? ''))) return 'absorbed';
+  if ((cmd === '-block' || cmd === '-activate') && GUARDS.test(effect ?? '')) return 'blocked';
+  if (cmd === '-immune') return 'immune';
+  return undefined;
+}
+
+const isDirectHit = (e: TurnEvent, kwArgs: Record<string, unknown>) =>
+  !kwArgs.from && (e.kind === 'damage' || (e.kind === 'sub' && e.action !== 'start'));
 
 // When Illusion breaks, the client keeps a stale entry for the disguise (with Zoroark's HP and Tera).
 // The real one is always tracked later, so keep the last entry per name.

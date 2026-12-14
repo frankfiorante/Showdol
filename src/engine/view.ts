@@ -173,8 +173,12 @@ export interface TurnEvent {
   type?: string;
   category?: MoveOption['category'];
   still?: boolean;
-  miss?: boolean;
   notarget?: boolean;
+  /** For a move: why it didn't land, if it didn't. */
+  outcome?: 'missed' | 'immune' | 'blocked' | 'absorbed' | 'failed';
+  /** For a direct hit on the move's target (damage, or a hit taken by a substitute): which hit of the move it is. */
+  hit?: number;
+  action?: 'start' | 'end' | 'hit';
   /** Both actives after this event, when it changed what's on screen. */
   frame?: Frame;
   /** How many of the step's log lines exist once this event has happened. */

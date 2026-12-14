@@ -51,11 +51,15 @@ let events = 0;
 // Playback ends on the last event's frame, so it has to match the view shown afterwards.
 function checkEvents(step: StepResult, where: string) {
   let end = 0;
+  let hits = 0;
   for (const e of step.events) {
     if (e.logEnd < end || e.logEnd > step.log.length) fail(`event logEnd ${e.logEnd} out of order ${where}`);
     end = e.logEnd;
     if (e.frame) frame = e.frame;
     if (e.kind === 'move' && (!e.move || !e.side || !e.type || !e.category)) fail(`incomplete move event ${JSON.stringify(e)} ${where}`);
+    if (e.kind === 'move' && e.still && e.outcome) fail(`[still] move with an outcome ${JSON.stringify(e)} ${where}`);
+    if (e.kind === 'move') hits = 0;
+    if (e.hit !== undefined && e.hit !== ++hits) fail(`hit ${e.hit}, expected ${hits} ${where}`);
   }
   events += step.events.length;
   const count = (kind: string) => step.events.filter(e => e.kind === kind).length;

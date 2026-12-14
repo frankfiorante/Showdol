@@ -32,17 +32,24 @@ const SPARKLE = star(4, 48, 12);
 export function MoveFx({group, playing}: {group: TurnEvent[] | null; playing: boolean}) {
   const layer = useRef<HTMLDivElement>(null);
   const running = useRef<Animation[]>([]);
+  const lastMove = useRef<TurnEvent | null>(null);
 
   useLayoutEffect(() => {
     const fx = layer.current;
-    if (!group || group[0].kind !== 'move' || !fx) return;
-    running.current = [...running.current.filter(a => a.playState !== 'finished'), ...playMove(fx, group[0], group)];
+    if (!group || !fx) return;
+    const [cue] = group;
+    if (cue.kind === 'move') lastMove.current = cue;
+    const move = lastMove.current;
+    const anims = cue.kind === 'move' ? playMove(fx, cue, group)
+      : move && (cue.hit ?? 0) >= 2 ? playLaterHit(fx, move) : [];
+    running.current = [...running.current.filter(a => a.playState !== 'finished'), ...anims];
   }, [group]);
 
   useEffect(() => {
     if (playing) return;
     for (const a of running.current) a.cancel();
     running.current = [];
+    lastMove.current = null;
     layer.current?.replaceChildren();
   }, [playing]);
 
@@ -71,13 +78,13 @@ function playMove(layer: HTMLElement, move: TurnEvent, group: TurnEvent[]): Anim
   const aimed = !move.notarget && move.target && move.target !== move.side;
   const target = aimed ? locate(layer, move.target) : null;
   const has = (kind: TurnEvent['kind']) => group.some(e => e.kind === kind);
-  const missed = !!move.miss || has('miss') || has('immune');
+  const {outcome} = move;
   const color = TYPE_COLORS[move.type ?? ''] ?? TYPE_COLORS.Normal;
   const anims: Animation[] = [];
 
   if (move.category === 'Status') {
     if (!target) return ring(layer, user, color);
-    if (!missed) anims.push(...sparkles(layer, target, color));
+    if (!outcome) anims.push(...sparkles(layer, target, color));
   } else if (move.category === 'Physical') {
     anims.push(lunge(user, target ?? {...user, y: move.side === 'me' ? user.y - 1 : user.y + 1}));
   } else if (target) {
@@ -86,11 +93,31 @@ function playMove(layer: HTMLElement, move: TurnEvent, group: TurnEvent[]): Anim
   if (!target) return anims;
 
   const impact = move.category === 'Physical' ? 130 : move.category === 'Special' ? 260 : 200;
-  if (missed) return [...anims, sidestep(user, target, impact)];
+  switch (outcome) {
+    case 'missed':
+    case 'immune':
+      return [...anims, sidestep(user, target, impact)];
+    case 'blocked':
+      return [...anims, ...ring(layer, target, '#ffffff', impact, 'blocked')];
+    case 'absorbed':
+      return [...anims, ...ring(layer, target, color, impact)];
+    case 'failed':
+      return anims;
+  }
   if (move.category !== 'Status') anims.push(burst(layer, target, color, has('resisted') ? 0.6 : 1, impact));
   if (has('crit')) anims.push(flash(layer, target, impact));
   if (has('supereffective')) anims.push(shake(layer.parentElement!, impact));
   return anims;
+}
+
+function playLaterHit(layer: HTMLElement, move: TurnEvent): Animation[] {
+  const user = locate(layer, move.side);
+  const target = locate(layer, move.target);
+  if (!user || !target) return [];
+  const color = TYPE_COLORS[move.type ?? ''] ?? TYPE_COLORS.Normal;
+  const physical = move.category === 'Physical';
+  const hit = burst(layer, target, color, 0.6, physical ? 60 : 0);
+  return physical ? [lunge(user, target, 0.5), hit] : [hit];
 }
 
 function spawn(layer: HTMLElement, className: string, x: number, y: number, size: number, color: string) {
@@ -118,11 +145,11 @@ function toward(from: Mon, to: Mon, distance: number) {
   return {dx: (dx / length) * distance, dy: (dy / length) * distance};
 }
 
-function lunge(user: Mon, target: Mon) {
-  const {dx, dy} = toward(user, target, LUNGE);
+function lunge(user: Mon, target: Mon, scale = 1) {
+  const {dx, dy} = toward(user, target, LUNGE * scale);
   return user.el.animate(
     [{transform: 'none'}, {transform: `translate(${dx}px, ${dy}px)`, offset: 0.4}, {transform: 'none'}],
-    {duration: 320, easing: 'ease-in-out'},
+    {duration: 320 * scale, easing: 'ease-in-out'},
   );
 }
 
@@ -166,9 +193,9 @@ function shake(stage: HTMLElement, delay: number) {
   ], {duration: 300, delay});
 }
 
-function ring(layer: HTMLElement, user: Mon, color: string) {
-  return [0, 140].map(delay => {
-    const node = spawn(layer, 'fx-ring', user.x, user.y, user.size * 0.9, color);
+function ring(layer: HTMLElement, mon: Mon, color: string, after = 0, variant = '') {
+  return [after, after + 140].map(delay => {
+    const node = spawn(layer, `fx-ring ${variant}`, mon.x, mon.y, mon.size * 0.9, color);
     return once(node, [
       {transform: 'scale(.3)', opacity: 0},
       {transform: 'scale(.7)', opacity: 1, offset: 0.3},
