@@ -9,6 +9,7 @@ Run with `pnpm <script>`. CI runs `typecheck`, `daily:check`, `session:check`, `
 | `pnpm dev` | Next.js dev server at http://localhost:3000 |
 | `pnpm build` | Static export to `out/` |
 | `pnpm start` | Serves `out/` |
+| `pnpm serve:lan` | Builds, then serves `out/` on port 4173 to the local network, for testing on a phone at `http://<this computer's IP>:4173` |
 | `pnpm typecheck` | TypeScript check |
 
 ## Checks

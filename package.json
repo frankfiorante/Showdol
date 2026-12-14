@@ -9,6 +9,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "npx serve@14 out",
+    "serve:lan": "next build && npx serve@14 out -l 4173 --no-clipboard",
     "typecheck": "tsc --noEmit",
     "gen:puzzle": "tsx scripts/gen-puzzle.ts",
     "puzzles:upload": "tsx scripts/puzzles-kv.ts upload",
