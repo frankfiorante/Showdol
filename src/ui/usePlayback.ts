@@ -3,8 +3,8 @@
 import {useCallback, useEffect, useMemo, useState, useSyncExternalStore} from 'react';
 import {frameField, type BattleView, type Frame, type FrameMon, type PokemonView, type TurnEvent} from '@/engine/view';
 
-const DURATION: Partial<Record<TurnEvent['kind'], number>> = {move: 750, damage: 350, heal: 350, faint: 400, switch: 400, field: 300};
-const LATER_HIT = 300;
+const DURATION: Partial<Record<TurnEvent['kind'], number>> = {move: 500, damage: 350, heal: 350, faint: 400, switch: 400, field: 300};
+const LATER_HIT = 220;
 const SUB_CHANGE = 300;
 const LATER_FIELD_CHANGE = 150;
 
