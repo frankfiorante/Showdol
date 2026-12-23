@@ -157,7 +157,6 @@ export function Home() {
       return;
     }
     if (!rec || !canRematch(rec)) {
-      // Won in another tab meanwhile; show whatever state that left.
       setSave(latest);
       closeBattle();
       return;
@@ -314,18 +313,15 @@ function trackAbandoned(rec: GameRecord) {
 
 function RematchAction({rec, loading, disabled, onClick}: {rec: GameRecord; loading: boolean; disabled: boolean; onClick: () => void}) {
   const r = rec.rematch;
-  if (rec.status !== 'lost') return null;
-  if (r?.status === 'won') {
-    const turns = r.turns === undefined ? '' : ` in ${r.turns} ${r.turns === 1 ? 'turn' : 'turns'}`;
-    return <p className="muted small">You won the rematch{turns}. Only your first battle counts.</p>;
-  }
+  const turns = r?.turns === undefined ? '' : ` in ${r.turns} ${r.turns === 1 ? 'turn' : 'turns'}`;
+  const status = r?.status === 'won' ? `Won the rematch${turns}. ` : r?.status === 'lost' ? 'Lost the rematch. ' : 'Same teams, new luck. ';
   return (
     <>
       <button disabled={disabled} onClick={onClick}>
         {loading ? 'Loading battle…' : r?.status === 'in_progress' ? `Resume rematch (turn ${r.turns ?? 1})` : r ? 'Rematch again' : 'Rematch'}
       </button>
       <p className="muted small">
-        {r?.status === 'lost' ? 'Lost the rematch. ' : 'Same teams, new luck. '}Only your first battle counts.
+        {status}Only your first battle counts.
       </p>
     </>
   );

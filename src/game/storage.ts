@@ -32,7 +32,7 @@ export interface BattleRecord {
   finishedAt?: string;
 }
 
-// The same day's teams played again with fresh seeds after a loss; only the latest is kept. It never counts
+// The same day's teams played again with fresh seeds once the day's game is over; only the latest is kept. It never counts
 // in stats, streaks or the share text: those only read the daily game itself.
 export interface RematchRecord extends BattleRecord {
   /** 1 for the first rematch, counting up. */
@@ -49,7 +49,7 @@ export interface GameRecord extends BattleRecord {
 }
 
 export function canRematch(rec: GameRecord): boolean {
-  return rec.status === 'lost' && (!rec.rematch || rec.rematch.status === 'lost');
+  return rec.status !== 'in_progress' && rec.rematch?.status !== 'in_progress';
 }
 
 export interface Settings {

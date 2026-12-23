@@ -672,7 +672,7 @@ function ResultPanel({result, puzzleNumber, par, rematch, onDone, onNewGame, onR
         <ShareButton text={shareText({...result, puzzleNumber, par, won})} />
       )}
       {onNewGame && <button className="primary" onClick={onNewGame}>New game</button>}
-      {onRematch && !won && (
+      {onRematch && (
         <button className={rematch ? 'primary' : undefined} onClick={onRematch}>{rematch ? 'Rematch again' : 'Rematch'}</button>
       )}
       <button onClick={onDone}>Done</button>

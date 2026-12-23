@@ -303,7 +303,7 @@ await test('merge: finished beats unfinished, earliest finish wins', () => {
   assert.equal(merged.games['2026-11-25'].status, 'won', 'kept the result that finished first');
 });
 
-await test('rematch: only after a loss, never counts, survives save and export', async () => {
+await test('rematch: once the day is over, never counts, survives save and export', async () => {
   const rematch = (over: Partial<RematchRecord> = {}): RematchRecord => ({
     status: 'in_progress', battleSeed: 'sodium,cc', aiSeed: 'sodium,dd', inputLog: ['>p1 move 1'], attempt: 1,
     startedAt: '2026-11-24T13:00:00.000Z', ...over,
@@ -317,8 +317,9 @@ await test('rematch: only after a loss, never counts, survives save and export',
   assert.equal(canRematch(lost()), true);
   assert.equal(canRematch(lost({rematch: rematch({status: 'lost', attempt: 2})})), true, 'again after a lost rematch');
   assert.equal(canRematch(lost({rematch: rematch()})), false, 'one at a time');
-  assert.equal(canRematch(lost({rematch: beaten})), false, 'not after winning one');
-  assert.equal(canRematch(won(3)), false);
+  assert.equal(canRematch(lost({rematch: beaten})), true, 'again after winning one');
+  assert.equal(canRematch(won(3)), true, 'after a win too');
+  assert.equal(canRematch(won(3, {rematch: rematch()})), false, 'one at a time after a win');
   assert.equal(canRematch(rec()), false);
 
   const par = {left: 3, turns: 30};
