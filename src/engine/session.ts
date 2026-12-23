@@ -1,7 +1,7 @@
 import {Battle, Dex, PRNG, Teams, extractChannelMessages, toID, type PRNGSeed, type Pokemon as SimPokemon} from '@pkmn/sim';
 import {Battle as ClientBattle, type Pokemon as ClientPokemon} from '@pkmn/client';
 import {gens} from './gens';
-import {hintFor, speedRange} from './hints';
+import {possibleAbilities as speciesAbilities, speedRange} from './hints';
 import {Protocol} from '@pkmn/protocol';
 import {LogFormatter} from '@pkmn/view';
 import {FORMAT} from './puzzle';
@@ -358,7 +358,7 @@ export class BattleSession {
       const transformed = !!p.volatiles.transform && !p.fainted;
       const species = transformed || !p.volatiles.transform ? p.speciesForme : p.baseSpeciesForme;
       const target = transformed ? this.transformTarget(p) : undefined;
-      const possibleAbilities = ability ? undefined : target ? [target.getAbility().name] : hintFor(species)?.abilities;
+      const possibleAbilities = ability ? undefined : target ? [target.getAbility().name] : speciesAbilities(species);
       // Type moves with the sim, but leave out an ability the player can't know yet (e.g. an
       // unrevealed -ate ability), so the move list doesn't give it away.
       const simMon = this.sim.sides[1].pokemon.find(mon => `p2: ${mon.name}` === p.originalIdent);
@@ -475,7 +475,7 @@ export class BattleSession {
     if (!p || p.fainted || p.volatiles.gastroacid) return undefined;
     const known = abilityName(p.ability, p.speciesForme);
     if (known) return toID(known);
-    const possible = p.volatiles.transform ? undefined : hintFor(p.speciesForme)?.abilities;
+    const possible = p.volatiles.transform ? undefined : speciesAbilities(p.speciesForme);
     return possible?.length === 1 ? toID(possible[0]) : undefined;
   }
 

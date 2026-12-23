@@ -42,7 +42,7 @@ Run with `pnpm <script>`. CI runs `typecheck`, `daily:check`, `session:check`, `
 | Command | What it does |
 | --- | --- |
 | `pnpm sprites:fetch` | Downloads any missing sprites for species Gen 9 Random Battle can roll into `public/sprites/gen5/` and rewrites the index (`--dry-run` lists them) |
-| `pnpm hints:gen` | Rewrites `src/data/randbats-hints.json`: each species' possible abilities and Speed spread, for the opponent tooltip. Rerun after upgrading `@pkmn/randoms` |
+| `pnpm hints:gen` | Rewrites `src/data/randbats-hints.json`: the species whose Random Battle sets can have the 0-Speed spread of Trick Room and Gyro Ball sets, for the opponent tooltip's Speed. Rerun after upgrading `@pkmn/randoms` |
 | `pnpm icons:gen` | Renders the logo and link preview from `brand/mark.svg` and `brand/og.svg` into the favicon, Apple touch icon, home-screen icons and `app/opengraph-image.png` |
 | `pnpm notices:gen` | Rewrites `public/third-party-licenses.txt`, the license notices for third-party code that ships to the browser (linked from `/credits`). Rerun after upgrading or adding a package the browser uses. To see what ships, build once with `productionBrowserSourceMaps: true` in `next.config.ts` and list the `node_modules` paths in the `.map` files' `sources` |
 | `pnpm spike:size` | JS bundle sizes after a build: what loads up front and what loads on demand |
