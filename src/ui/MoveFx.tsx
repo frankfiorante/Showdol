@@ -15,6 +15,7 @@ interface Mon {
 
 const LUNGE = 20;
 const SIDESTEP = 14;
+const DODGE = 34;
 
 function star(points: number, outer: number, inner: number) {
   const corners = Array.from({length: points * 2}, (_, i) => {
@@ -98,6 +99,7 @@ function playMove(layer: HTMLElement, move: TurnEvent, group: TurnEvent[]): Anim
   const impact = move.category === 'Physical' ? 130 : move.category === 'Special' ? 260 : 200;
   switch (outcome) {
     case 'missed':
+      return [...anims, dodge(layer, user, target, impact), ...afterimage(layer, target, impact)];
     case 'immune':
       return [...anims, sidestep(user, target, impact)];
     case 'blocked':
@@ -162,6 +164,33 @@ function sidestep(user: Mon, target: Mon, delay: number) {
     [{transform: 'none'}, {transform: `translateX(${away}px)`, offset: 0.35}, {transform: `translateX(${away}px)`, offset: 0.6}, {transform: 'none'}],
     {duration: 300, delay, easing: 'ease-out'},
   );
+}
+
+function dodge(layer: HTMLElement, user: Mon, target: Mon, delay: number) {
+  const preferred = target.x >= user.x ? DODGE : -DODGE;
+  const landing = target.x + preferred + Math.sign(preferred) * target.size / 2;
+  const away = landing < 0 || landing > layer.offsetWidth ? -preferred : preferred;
+  const hop = `translate(${away}px, -8px)`;
+  return target.el.animate([
+    {transform: 'none', opacity: 1},
+    {transform: hop, opacity: 0.45, offset: 0.2},
+    {transform: `translate(${away}px, 0)`, opacity: 0.75, offset: 0.35},
+    {transform: `translate(${away}px, 0)`, opacity: 1, offset: 0.7},
+    {transform: 'none', opacity: 1},
+  ], {duration: 560, delay, easing: 'ease-out'});
+}
+
+function afterimage(layer: HTMLElement, target: Mon, delay: number) {
+  const sprite = target.el.querySelector<HTMLElement>('.sprite');
+  if (!sprite) return [];
+  const ghost = sprite.cloneNode(true) as HTMLElement;
+  ghost.removeAttribute('id');
+  Object.assign(ghost.style, {
+    position: 'absolute', left: `${target.x - target.size / 2}px`, top: `${target.y - target.size * 0.56}px`,
+    width: `${target.size}px`, height: `${target.size}px`, margin: '0', animation: 'none',
+  });
+  layer.append(ghost);
+  return [once(ghost, [{opacity: 0.6}, {opacity: 0.35, offset: 0.4}, {opacity: 0}], {duration: 420, delay, easing: 'ease-out'})];
 }
 
 function orb(layer: HTMLElement, user: Mon, target: Mon, color: string) {
