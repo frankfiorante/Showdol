@@ -1,3 +1,5 @@
+import {readFile} from 'node:fs/promises';
+import {createServer} from 'node:http';
 import {join} from 'node:path';
 import {parseArgs} from 'node:util';
 import {addDays, LAUNCH_DATE} from '@/game/daily';
@@ -6,9 +8,8 @@ try {
   process.loadEnvFile(join(import.meta.dirname, '..', '.env.local'));
 } catch {}
 
-const {values} = parseArgs({options: {days: {type: 'string', default: '14'}}});
-const days = Number(values.days);
-if (!Number.isInteger(days) || days < 1 || days > 90) throw new Error('--days must be 1-90 (Analytics Engine keeps 3 months)');
+const {values} = parseArgs({options: {port: {type: 'string', default: '4174'}}});
+const port = Number(values.port);
 
 const account = process.env.CLOUDFLARE_ACCOUNT_ID;
 const token = process.env.CLOUDFLARE_ANALYTICS_TOKEN;
@@ -16,90 +17,73 @@ if (!account || !token) {
   throw new Error('Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_ANALYTICS_TOKEN in .env.local (see docs/deploying.md)');
 }
 
-// _sample_interval scales each row back up if Analytics Engine sampled it under heavy traffic.
-const sql = `
-  SELECT toStartOfInterval(timestamp, INTERVAL '1' DAY) AS day, double1 AS puzzle, blob1 AS mode, blob2 AS phase,
-    blob3 AS outcome, blob6 AS par, SUM(_sample_interval) AS n
-  FROM showdol_events
-  WHERE timestamp > NOW() - INTERVAL '${days}' DAY
-  GROUP BY day, puzzle, mode, phase, outcome, par
-  FORMAT JSON`;
-
-const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/analytics_engine/sql`, {
-  method: 'POST',
-  headers: {Authorization: `Bearer ${token}`},
-  body: sql,
-});
-if (!res.ok) throw new Error(`Analytics Engine query failed (${res.status}): ${await res.text()}`);
-
 interface Row {
   day: string;
   puzzle: number | string;
   mode: string;
   phase: string;
   outcome: string;
+  platform: string;
   par: string;
   n: number | string;
 }
-const rows = ((await res.json()) as {data: Row[]}).data;
 
-type Counts = Record<string, number>;
-const bump = (map: Map<string, Counts>, key: string, col: string, n: number) => {
-  const c = map.get(key) ?? {};
-  c[col] = (c[col] ?? 0) + n;
-  map.set(key, c);
-};
-
-const daily = new Map<string, Counts>();
-const practice = new Map<string, Counts>();
-for (const r of rows) {
-  const n = Number(r.n);
-  if (r.mode === 'practice') {
-    const day = r.day.slice(0, 10);
-    bump(practice, day, r.phase === 'start' ? 'started' : 'finished', n);
-    if (r.outcome === 'won') bump(practice, day, 'won', n);
-    continue;
-  }
-  const key = String(Number(r.puzzle));
-  if (r.mode === 'rematch') {
-    bump(daily, key, r.phase === 'start' ? 'rematches' : `rematch_${r.outcome}`, n);
-  } else if (r.phase === 'start') {
-    bump(daily, key, 'started', n);
-  } else {
-    bump(daily, key, r.outcome, n);
-    if (r.par === 'beat' || r.par === 'matched') bump(daily, key, 'par', n);
-  }
+async function queryStats(days: number) {
+  // _sample_interval scales each row back up if Analytics Engine sampled it under heavy traffic.
+  const sql = `
+    SELECT toStartOfInterval(timestamp, INTERVAL '1' DAY) AS day, double1 AS puzzle, blob1 AS mode, blob2 AS phase,
+      blob3 AS outcome, blob4 AS platform, blob6 AS par, SUM(_sample_interval) AS n
+    FROM showdol_events
+    WHERE timestamp > NOW() - INTERVAL '${days}' DAY
+    GROUP BY day, puzzle, mode, phase, outcome, platform, par
+    FORMAT JSON`;
+  const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/analytics_engine/sql`, {
+    method: 'POST',
+    headers: {Authorization: `Bearer ${token}`},
+    body: sql,
+  });
+  if (!res.ok) throw new Error(`Analytics Engine query failed (${res.status}): ${await res.text()}`);
+  const rows = ((await res.json()) as {data: Row[]}).data;
+  return rows.map(r => {
+    const puzzle = Number(r.puzzle);
+    return {
+      day: r.day.slice(0, 10),
+      puzzle,
+      date: puzzle ? addDays(LAUNCH_DATE, puzzle - 1) : null,
+      mode: r.mode,
+      phase: r.phase,
+      outcome: r.outcome,
+      platform: r.platform,
+      par: r.par,
+      n: Number(r.n),
+    };
+  });
 }
 
-const pct = (part = 0, whole = 0) => (whole ? `${Math.round((100 * part) / whole)}%` : '-');
+const pagePath = join(import.meta.dirname, 'stats-dashboard.html');
 
-console.log(`Daily puzzles (events from the last ${days} days)`);
-console.table(
-  [...daily].sort(([a], [b]) => Number(b) - Number(a)).map(([puzzle, c]) => {
-    const finished = (c.won ?? 0) + (c.lost ?? 0) + (c.forfeit ?? 0) + (c.abandoned ?? 0);
-    return {
-      puzzle: `#${puzzle}`,
-      date: addDays(LAUNCH_DATE, Number(puzzle) - 1),
-      started: c.started ?? 0,
-      won: c.won ?? 0,
-      lost: c.lost ?? 0,
-      forfeit: c.forfeit ?? 0,
-      abandoned: c.abandoned ?? 0,
-      'win %': pct(c.won, finished),
-      'made par': c.par ?? 0,
-      rematches: c.rematches ?? 0,
-      'rematch wins': c.rematch_won ?? 0,
-    };
-  }),
-);
+const server = createServer(async (req, res) => {
+  const url = new URL(req.url ?? '/', `http://${req.headers.host}`);
+  try {
+    if (url.pathname === '/') {
+      res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store'});
+      res.end(await readFile(pagePath));
+    } else if (url.pathname === '/api/stats') {
+      const days = Number(url.searchParams.get('days') ?? 14);
+      if (!Number.isInteger(days) || days < 1 || days > 90) {
+        res.writeHead(400, {'Content-Type': 'application/json'});
+        res.end(JSON.stringify({error: 'days must be 1-90 (Analytics Engine keeps 3 months)'}));
+        return;
+      }
+      res.writeHead(200, {'Content-Type': 'application/json', 'Cache-Control': 'no-store'});
+      res.end(JSON.stringify({days, fetchedAt: new Date().toISOString(), rows: await queryStats(days)}));
+    } else {
+      res.writeHead(404).end();
+    }
+  } catch (e) {
+    res.writeHead(502, {'Content-Type': 'application/json'});
+    res.end(JSON.stringify({error: e instanceof Error ? e.message : String(e)}));
+  }
+});
 
-console.log('Practice (UTC days)');
-console.table(
-  [...practice].sort(([a], [b]) => b.localeCompare(a)).map(([day, c]) => ({
-    day,
-    started: c.started ?? 0,
-    finished: c.finished ?? 0,
-    won: c.won ?? 0,
-    'win %': pct(c.won, c.finished),
-  })),
-);
+server.listen(port, '127.0.0.1', () => console.log(`Stats dashboard: http://localhost:${port}`));

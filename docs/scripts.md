@@ -24,7 +24,7 @@ Run with `pnpm <script>`. CI runs `typecheck`, `daily:check`, `session:check`, `
 
 | Command | What it does |
 | --- | --- |
-| `pnpm stats:daily` | Prints game counts from Analytics Engine: starts, wins, losses, forfeits, abandons, par and rematches per puzzle, and practice games per UTC day. Takes `--days N` (default 14, max 90). Needs `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_ANALYTICS_TOKEN` (see [Deploying](deploying.md#game-counts)) |
+| `pnpm stats:daily` | Serves a local dashboard of game counts from Analytics Engine at http://localhost:4174: starts, wins, losses, forfeits, abandons, par and rematches per puzzle, and practice games per UTC day, over 7 to 90 days and filterable by platform. Takes `--port N`. Needs `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_ANALYTICS_TOKEN` (see [Deploying](deploying.md#game-counts)) |
 
 ## Puzzles and the AI
 

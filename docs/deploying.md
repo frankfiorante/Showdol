@@ -32,7 +32,7 @@ On a new machine, log in to Wrangler (`npx wrangler@4.168.0 login`), put the sec
 
 The browser sends an anonymous event to `/events` when a daily game, rematch or practice game starts and when it ends (`src/game/track.ts`; nothing is sent from `pnpm dev`). The Worker checks it against the schema in `src/game/events.ts` and writes it to the `showdol_events` dataset in Workers Analytics Engine, bound as `EVENTS` in `wrangler.jsonc`. Events carry no IP or player ID. `game` is a hash of that battle's random seed, so a start can be matched to its finish. Analytics Engine keeps data for 3 months.
 
-`pnpm stats:daily` prints starts, wins, losses, forfeits, abandons, par and rematches per puzzle, and practice games per UTC day. Takes `--days N` (default 14). It needs two values in `.env.local`:
+`pnpm stats:daily` serves a dashboard at http://localhost:4174 with starts, wins, losses, forfeits, abandons, par and rematches per puzzle, and practice games per UTC day, over 7 to 90 days and filterable by platform. The token stays in the local server; the page only talks to it. Takes `--port N`. It needs two values in `.env.local`:
 
 - `CLOUDFLARE_ACCOUNT_ID`: from the Cloudflare dashboard
 - `CLOUDFLARE_ANALYTICS_TOKEN`: a token with the **Account Analytics: Read** permission
