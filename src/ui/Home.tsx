@@ -5,14 +5,14 @@ import {shareText} from '@/game/share';
 import {InstallPrompt} from '@/ui/InstallPrompt';
 import {Footer, Nav} from '@/ui/Nav';
 import {ShareButton} from '@/ui/ShareButton';
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useEffect, useState, type ReactNode} from 'react';
 import type {PuzzleFile} from '@/engine/puzzle';
 import type {BattleView} from '@/engine/view';
 import {dateKey, formatCountdown, msUntilMidnight, puzzleNumber} from '@/game/daily';
 import {expireAbandoned, homeState, type HomeState} from '@/game/lock';
 import {canRematch, finishRecord, loadSave, newerSaveStored, writeSave, type GameRecord, type RematchRecord, type SaveData, type SaveWrite} from '@/game/storage';
 import {finishFields, track} from '@/game/track';
-import {BattleScreen} from '@/ui/BattleScreen';
+import {BattleLog, BattleScreen} from '@/ui/BattleScreen';
 import {Bolt} from '@/ui/Bolt';
 import {shortPar} from '@/ui/format';
 import {ResultView} from '@/ui/ResultView';
@@ -50,6 +50,8 @@ export function Home() {
   /** Battle seed of the rematch open in the battle screen, if it's a rematch rather than the daily game. */
   const [openRematch, setOpenRematch] = useState<string | null>(null);
   const [storage, setStorage] = useState<SaveWrite>('ok');
+  /** The finished daily game's log is shown on the home card, replayed from its saved choices. */
+  const [logOpen, setLogOpen] = useState(false);
   const today = now ? dateKey(now) : null;
 
   const commit = useCallback((next: SaveData) => {
@@ -156,6 +158,7 @@ export function Home() {
       resumeRematch(p, date, rec.rematch);
       return;
     }
+    setLogOpen(false);
     if (!rec || !canRematch(rec)) {
       setSave(latest);
       closeBattle();
@@ -186,6 +189,17 @@ export function Home() {
     battle.reset();
     setOpenDate(null);
     setOpenRematch(null);
+    setLogOpen(false);
+  }
+
+  function showLog(p: PuzzleFile, rec: GameRecord) {
+    setLogOpen(true);
+    battle.start({teams: p, battleSeed: rec.battleSeed, aiSeed: rec.aiSeed, inputLog: rec.inputLog});
+  }
+
+  function hideLog() {
+    setLogOpen(false);
+    battle.reset();
   }
 
   function giveUpBrokenGame() {
@@ -212,7 +226,9 @@ export function Home() {
     return <main><Nav mode="daily" /><Intro /><p className="muted">Loading…</p></main>;
   }
 
-  if (battle.error) {
+  const logShown = logOpen && !openDate;
+
+  if (battle.error && !logShown) {
     return (
       <main>
         <Nav mode="daily" />
@@ -293,9 +309,11 @@ export function Home() {
           <p className="notice small">A newer version of Showdol saved your games. Reload the page to see them and keep saving.</p>
         )}
         <HomeCard home={home} puzzle={loadedPuzzle} puzzleError={puzzle instanceof Error ? puzzle.message : null}
-          loading={!!openDate || battle.pending} countdown={countdown} firstTime={!Object.keys(save.games).length}
+          loading={!!openDate || (battle.pending && !logShown)} countdown={countdown} firstTime={!Object.keys(save.games).length}
           newerSave={storage === 'newer'} onPlay={(p, d) => play(p, d)} onResume={(p, d, r) => resume(p, d, r)}
           onRematch={(p, d) => rematch(p, d)}
+          log={logShown ? {lines: battle.view ? battle.log : null, loading: battle.pending, failed: !!battle.error} : null}
+          onToggleLog={(p, r) => (logShown ? hideLog() : showLog(p, r))}
           showInstall={storage === 'ok' && !save.settings.installDismissed}
           onDismissInstall={() => {
             const latest = loadSave();
@@ -311,7 +329,14 @@ function trackAbandoned(rec: GameRecord) {
   track(rec.battleSeed, {mode: 'daily', phase: 'finish', puzzle: rec.puzzleNumber, outcome: 'abandoned', turns: rec.turns});
 }
 
-function RematchAction({rec, loading, disabled, onClick}: {rec: GameRecord; loading: boolean; disabled: boolean; onClick: () => void}) {
+function RematchAction({rec, loading, disabled, onClick, children}: {
+  rec: GameRecord;
+  loading: boolean;
+  disabled: boolean;
+  onClick: () => void;
+  /** More actions, placed between the rematch button and its note. */
+  children?: ReactNode;
+}) {
   const r = rec.rematch;
   const turns = r?.turns === undefined ? '' : ` in ${r.turns} ${r.turns === 1 ? 'turn' : 'turns'}`;
   const status = r?.status === 'won' ? `Won the rematch${turns}. ` : r?.status === 'lost' ? 'Lost the rematch. ' : 'Same teams, new luck. ';
@@ -320,6 +345,7 @@ function RematchAction({rec, loading, disabled, onClick}: {rec: GameRecord; load
       <button disabled={disabled} onClick={onClick}>
         {loading ? 'Loading battle…' : r?.status === 'in_progress' ? `Resume rematch (turn ${r.turns ?? 1})` : r ? 'Rematch again' : 'Rematch'}
       </button>
+      {children}
       <p className="muted small">
         {status}Only your first battle counts.
       </p>
@@ -356,7 +382,7 @@ function PuzzleHead({number, date}: {number: number; date: string}) {
   );
 }
 
-function HomeCard({home, puzzle, puzzleError, loading, countdown, firstTime, newerSave, showInstall, onPlay, onResume, onRematch, onDismissInstall}: {
+function HomeCard({home, puzzle, puzzleError, loading, countdown, firstTime, newerSave, showInstall, onPlay, onResume, onRematch, log, onToggleLog, onDismissInstall}: {
   home: HomeState;
   firstTime: boolean;
   /** A newer version's save is stored. Nothing here could be saved, so starting a game is blocked. */
@@ -368,10 +394,18 @@ function HomeCard({home, puzzle, puzzleError, loading, countdown, firstTime, new
   onPlay: (p: PuzzleFile, date: string) => void;
   onResume: (p: PuzzleFile, date: string, rec: GameRecord) => void;
   onRematch: (p: PuzzleFile, date: string) => void;
+  /** The finished game's log, while open. `lines` is null until the replay is done. */
+  log: {lines: string[] | null; loading: boolean; failed: boolean} | null;
+  onToggleLog: (p: PuzzleFile, rec: GameRecord) => void;
   /** Offer "add to home screen" after the day's game (it still hides where that isn't possible). */
   showInstall: boolean;
   onDismissInstall: () => void;
 }) {
+  const logReady = !!log?.lines;
+  useEffect(() => {
+    if (logReady) document.getElementById('battle-log')?.scrollIntoView({block: 'nearest'});
+  }, [logReady]);
+
   if (home.kind === 'before-launch') {
     return <section className="card"><p>Showdol hasn&apos;t launched yet. Check back soon.</p></section>;
   }
@@ -379,6 +413,12 @@ function HomeCard({home, puzzle, puzzleError, loading, countdown, firstTime, new
   if (home.kind === 'done') {
     const r = {...home.record, par: home.record.par ?? (puzzle?.date === home.date ? puzzle.par : undefined)};
     const won = r.status === 'won';
+    const logButton = (
+      <button aria-expanded={!!log} aria-controls="battle-log" disabled={!puzzle || loading || !!log?.loading}
+        onClick={() => puzzle && onToggleLog(puzzle, home.record)}>
+        {log?.loading ? 'Loading log…' : log ? 'Hide battle log' : 'Battle log'}
+      </button>
+    );
     return (
       <>
         <PuzzleHead number={r.puzzleNumber} date={home.date} />
@@ -386,10 +426,15 @@ function HomeCard({home, puzzle, puzzleError, loading, countdown, firstTime, new
           turns={r.abandoned ? undefined : r.turns} myFainted={r.myFainted} aiRemaining={r.aiRemaining}
           forfeited={r.forfeited} aiTeam={r.aiTeam} aiSeen={r.aiSeen} par={r.par}>
           <ShareButton text={shareText({...r, won})} />
-          {!newerSave && (
-            <RematchAction rec={r} loading={loading} disabled={!puzzle || loading} onClick={() => puzzle && onRematch(puzzle, home.date)} />
+          {newerSave ? logButton : (
+            <RematchAction rec={r} loading={loading} disabled={!puzzle || loading || !!log?.loading}
+              onClick={() => puzzle && onRematch(puzzle, home.date)}>
+              {logButton}
+            </RematchAction>
           )}
         </ResultView>
+        {log?.failed && <p className="muted small countdown">This battle&apos;s log can&apos;t be rebuilt.</p>}
+        {log?.lines && <BattleLog lines={log.lines} />}
         {r.abandoned && <p className="muted small countdown">An unfinished game counts as a loss.</p>}
         <p className="countdown">Next puzzle in {countdown}</p>
         <p className="countdown small"><Link href="/stats">See your stats</Link></p>

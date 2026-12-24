@@ -693,7 +693,7 @@ function lineClass(line: string) {
   return `${line.startsWith('  ') ? 'log-detail' : 'log-main'} ${foe ? 'foe-line' : 'my-line'}`;
 }
 
-function BattleLog({lines}: {lines: string[]}) {
+export function BattleLog({lines}: {lines: string[]}) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current;

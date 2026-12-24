@@ -525,7 +525,7 @@ textarea.code { margin: 8px 0; }
   .switches { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   button.switch { padding: 2px 12px 2px 6px; }
   .switch-name { font-size: 14px; }
-  .log-card { grid-area: log; align-self: start; margin: 0; }
+  .battle .log-card { grid-area: log; align-self: start; margin: 0; }
   .platform { min-width: 220px; min-height: 180px; }
   .stage .platform .sprite { width: 144px !important; height: 144px !important; }
   .stage .me-row .platform .sprite { width: 192px !important; height: 192px !important; }
