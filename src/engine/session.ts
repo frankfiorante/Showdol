@@ -190,6 +190,7 @@ export class BattleSession {
       const text = this.formatter.formatText(args as never, kwArgs as never);
       if (text) out += text;
       this.client.add(args as never, kwArgs as never);
+      if (args[0] === 'replace') this.restoreRevealedTypes(args[1] as string);
       if (args[0] === 'upkeep') this.dropFizzledFutureAttacks();
       // The sim logs a blank line (`done`) before end-of-turn effects, so a Dry Skin heal there isn't an absorb.
       if (args[0] === 'move' || args[0] === 'turn' || args[0] === 'done') move = null;
@@ -290,6 +291,18 @@ export class BattleSession {
     for (const side of [this.client.p1, this.client.p2]) {
       for (const id of FUTURE) if (side.sideConditions[id]?.minDuration === 0) side.removeSideCondition(toID(id));
     }
+  }
+
+  // When Illusion breaks, the client copies the disguise's volatiles, including the silent typechange
+  // the sim sends for a Terastallized disguise. Only a type change announced on the real one stands.
+  private restoreRevealedTypes(ident: string) {
+    const revealed = this.client.getPokemon(ident as never);
+    if (!revealed?.volatiles.typechange) return;
+    const side = this.sim.sides[ident.startsWith('p1') ? 0 : 1];
+    const real = side.pokemon.find(mon => `${side.id}: ${mon.name}` === revealed.originalIdent);
+    if (!real) return;
+    if (real.apparentType === real.species.types.join('/')) revealed.removeVolatile(toID('typechange'));
+    else revealed.volatiles.typechange.apparentType = real.apparentType;
   }
 
   view(): BattleView {
