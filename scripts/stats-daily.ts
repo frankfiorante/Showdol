@@ -1,5 +1,6 @@
 import {readFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
+import {networkInterfaces} from 'node:os';
 import {join} from 'node:path';
 import {parseArgs} from 'node:util';
 import {addDays, LAUNCH_DATE} from '@/game/daily';
@@ -8,8 +9,12 @@ try {
   process.loadEnvFile(join(import.meta.dirname, '..', '.env.local'));
 } catch {}
 
-const {values} = parseArgs({options: {port: {type: 'string', default: '4174'}}});
+// --host 0.0.0.0 serves the dashboard to the local network; it has no login, so don't expose it further.
+const {values} = parseArgs({
+  options: {port: {type: 'string', default: '4174'}, host: {type: 'string', default: '127.0.0.1'}},
+});
 const port = Number(values.port);
+const host = values.host;
 
 const account = process.env.CLOUDFLARE_ACCOUNT_ID;
 const token = process.env.CLOUDFLARE_ANALYTICS_TOKEN;
@@ -86,4 +91,13 @@ const server = createServer(async (req, res) => {
   }
 });
 
-server.listen(port, '127.0.0.1', () => console.log(`Stats dashboard: http://localhost:${port}`));
+server.listen(port, host, () => {
+  console.log(`Stats dashboard: http://localhost:${port}`);
+  if (host === '0.0.0.0' || host === '::') {
+    for (const addrs of Object.values(networkInterfaces())) {
+      for (const a of addrs ?? []) {
+        if (a.family === 'IPv4' && !a.internal) console.log(`  on the network: http://${a.address}:${port}`);
+      }
+    }
+  }
+});
