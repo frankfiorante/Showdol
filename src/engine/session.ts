@@ -187,7 +187,8 @@ export class BattleSession {
     let hits = 0;
     for (const line of lines) {
       const {args, kwArgs} = Protocol.parseBattleLine(line);
-      const text = this.formatter.formatText(args as never, kwArgs as never);
+      // Showdown leaves [silent] lines out of the log; the formatter doesn't, and some give away an Illusion.
+      const text = 'silent' in kwArgs ? '' : this.formatter.formatText(args as never, kwArgs as never);
       if (text) out += text;
       this.client.add(args as never, kwArgs as never);
       if (args[0] === 'replace') this.restoreRevealedTypes(args[1] as string);
