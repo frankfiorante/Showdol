@@ -78,10 +78,18 @@ const IDLE_SCORE = 15;
 export function heuristicOpponent(w: AIWeights = DEFAULT_WEIGHTS): Opponent {
   return {
     choose(req, battle, rng) {
-      const me = battle.sides.find(s => s.activeRequest === (req as unknown))!;
-      const ai = new Evaluator(battle, me, w);
-      const options = req.forceSwitch ? ai.forcedSwitchOptions(req) : ai.turnOptions(req);
-      return pick(options, rng, w) ?? 'default';
+      // The sim breaks ties between equal-priority event handlers (getStat's, for one) with the battle's PRNG,
+      // so the AI judges on a copy: otherwise every later roll would depend on the AI's thinking.
+      const prng = battle.prng;
+      battle.prng = prng.clone();
+      try {
+        const me = battle.sides.find(s => s.activeRequest === (req as unknown))!;
+        const ai = new Evaluator(battle, me, w);
+        const options = req.forceSwitch ? ai.forcedSwitchOptions(req) : ai.turnOptions(req);
+        return pick(options, rng, w) ?? 'default';
+      } finally {
+        battle.prng = prng;
+      }
     },
   };
 }
@@ -108,9 +116,13 @@ function asSeen(p: Pokemon): Pokemon {
   const visible: Record<string | symbol, unknown> = {
     hp: Math.max(1, Math.round((p.hp / p.maxhp) * shown.maxhp)),
     status: p.status,
-    statusState: p.statusState,
+    // Copies, as the sim stores each handler's holder in its state, and that must not be left pointing at this proxy.
+    statusState: {...p.statusState},
+    abilityState: {...shown.abilityState},
+    itemState: {...shown.itemState},
+    speciesState: {...shown.speciesState},
     boosts: p.boosts,
-    volatiles: p.volatiles,
+    volatiles: Object.fromEntries(Object.entries(p.volatiles).map(([id, state]) => [id, {...state}])),
     isActive: true,
     activeTurns: p.activeTurns,
     lastMove: p.lastMove,

@@ -113,7 +113,8 @@ interface Row { date: string; attempts: Curated['attempts']; balanced: boolean; 
 interface ParRow { date: string; was: number | null; now: number; par: PuzzleFile['par'] | null }
 
 if (process.argv.includes('--check')) {
-  // Existing files must still regenerate to the same teams, which catches package upgrades.
+  // Files made with the installed packages must still regenerate to the same teams. Older files are regenerated
+  // too, to show whether an upgrade changed generation, but don't fail: KV keeps their teams.
   if (!existsSync(outDir)) {
     console.error('No public/puzzles/ folder. Run pnpm puzzles:pull first.');
     process.exit(1);
@@ -122,17 +123,27 @@ if (process.argv.includes('--check')) {
   const toCheck = pickedDates
     ? dates
     : readdirSync(outDir).filter(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)).map(f => f.slice(0, 10)).sort();
-  let checked = 0;
-  const changed: string[] = [];
+  const versionsOf = (generator: PuzzleFile['generator']) => `sim ${generator.sim}, randoms ${generator.randoms}`;
+  const installed = versionsOf({sim: pkgVersion('@pkmn/sim'), randoms: pkgVersion('@pkmn/randoms')});
+  const byVersions = new Map<string, {files: number; changed: string[]}>([[installed, {files: 0, changed: []}]]);
   for (const date of toCheck) {
     if (!existsSync(fileFor(date))) continue;
     const saved: PuzzleFile = JSON.parse(readFileSync(fileFor(date), 'utf8'));
+    const madeWith = versionsOf(saved.generator);
+    const group = byVersions.get(madeWith) ?? byVersions.set(madeWith, {files: 0, changed: []}).get(madeWith)!;
     const again = generatePuzzle(date, saved.reroll);
-    if (again.player !== saved.player || again.ai !== saved.ai) changed.push(date);
-    checked++;
+    if (again.player !== saved.player || again.ai !== saved.ai) group.changed.push(date);
+    group.files++;
   }
-  console.log(`${checked} files checked, ${changed.length} would change${changed.length ? `: ${changed.join(', ')}` : ''}`);
-  if (changed.length) process.exit(1);
+  const current = byVersions.get(installed)!;
+  console.log(current.files
+    ? `${current.files} made with ${installed} (installed): ${current.changed.length} would change${current.changed.length ? `: ${current.changed.join(', ')}` : ''}`
+    : `None made with ${installed} (installed), so nothing here can fail the check`);
+  for (const [versions, group] of byVersions) {
+    if (versions === installed) continue;
+    console.log(`${group.files} made with ${versions}: ${group.changed.length} would change with the installed versions, which doesn't fail the check since KV keeps their teams`);
+  }
+  if (current.changed.length) process.exit(1);
 } else if (shard && process.argv.includes('--backfill-par')) {
   for (const date of dates.filter((_, i) => i % shard.k === shard.i)) {
     const saved: PuzzleFile = JSON.parse(readFileSync(fileFor(date), 'utf8'));
