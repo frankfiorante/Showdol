@@ -151,13 +151,17 @@ for (let i = 0; i < n; i++) {
   // Resume from a random save point, then replay only the player's later choices.
   const cut = savePoints[rng.random(savePoints.length)];
   const resumed = new BattleSession({...init, inputLog: s.inputLog.slice(0, cut)});
+  const repro = `on ${pz.date}, cut ${cut} of ${s.inputLog.length}, seeds ${JSON.stringify({battle: init.battleSeed, ai: init.aiSeed, choices: choiceSeed})}`;
   let rstep = resumed.start();
   for (const line of s.inputLog.slice(cut)) {
-    if (line === '>forcelose p1') rstep = resumed.forfeit();
-    else if (line.startsWith('>p1 ')) rstep = resumed.choose(line.slice(4));
+    try {
+      if (line === '>forcelose p1') rstep = resumed.forfeit();
+      else if (line.startsWith('>p1 ')) rstep = resumed.choose(line.slice(4));
+    } catch (e) {
+      fail(`resumed battle ${i} refused "${line}" (${(e as Error).message}) ${repro} ${firstDiff(s.inputLog, resumed.inputLog)}`);
+    }
   }
   const strip = (log: string[]) => log.filter(l => !l.startsWith('|t:|'));
-  const repro = `on ${pz.date}, cut ${cut} of ${s.inputLog.length}, seeds ${JSON.stringify({battle: init.battleSeed, ai: init.aiSeed, choices: choiceSeed})}`;
   if (resumed.inputLog.join('\n') !== s.inputLog.join('\n')) fail(`resumed input log diverged in battle ${i} ${repro} ${firstDiff(s.inputLog, resumed.inputLog)}`);
   const simLog = strip(s.sim.log), resumedSimLog = strip(resumed.sim.log);
   if (resumedSimLog.join('\n') !== simLog.join('\n')) fail(`resumed sim log diverged in battle ${i} ${repro} ${firstDiff(simLog, resumedSimLog)}`);
