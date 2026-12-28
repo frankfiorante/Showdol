@@ -165,6 +165,10 @@ function checkDisguises() {
   v = s.choose('move 2').view;
   const zoroark = mon(v, 'Zoroark');
   expect(!zoroark.disguise && zoroark.seenByFoe?.ability === true, 'a broken Illusion reveals Zoroark and its ability');
+  const unmasked = zoroark.seenByFoe;
+  expect(!!unmasked?.moves.includes('Night Daze') && unmasked.item, 'what Zoroark showed in disguise is filed under Zoroark once it breaks');
+  const real = mon(v, 'Toxapex').seenByFoe;
+  expect(!!real && !real.item && !real.moves.length, 'and taken off the Toxapex it posed as');
 
   v = s.choose('switch 2').view;
   const ditto = mon(v, 'Ditto');

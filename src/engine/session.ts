@@ -1,6 +1,7 @@
 import {Battle, Dex, PRNG, Teams, extractChannelMessages, toID, type PRNGSeed, type Pokemon as SimPokemon} from '@pkmn/sim';
 import {Battle as ClientBattle, type Pokemon as ClientPokemon} from '@pkmn/client';
 import {gens} from './gens';
+import {IllusionAwareReader} from './illusion';
 import {possibleAbilities as speciesAbilities, speedRange} from './hints';
 import {Protocol} from '@pkmn/protocol';
 import {LogFormatter} from '@pkmn/view';
@@ -56,6 +57,7 @@ export class BattleSession {
   private readonly client: ClientBattle;
   /** The AI's channel of the log, as its Sight reads it: what the AI knows of the player's team. */
   private readonly foeClient: ClientBattle;
+  private readonly foeReader: IllusionAwareReader;
   private readonly formatter: LogFormatter;
   private readonly opponent: Opponent;
   private readonly aiSeed: string;
@@ -78,6 +80,7 @@ export class BattleSession {
     this.sim = new Battle({formatid: FORMAT as never, seed: init.battleSeed as PRNGSeed});
     this.client = new ClientBattle(gens, 'p1' as never, this.playerSets as never);
     this.foeClient = new ClientBattle(gens, 'p2' as never, Teams.unpack(init.aiTeam) as never);
+    this.foeReader = new IllusionAwareReader(this.foeClient);
     this.formatter = new LogFormatter('p1', this.client);
     this.recordUsedMoves();
     this.sim.setPlayer('p1', {name: PLAYER, team: init.playerTeam});
@@ -186,7 +189,7 @@ export class BattleSession {
     const channels = extractChannelMessages(fresh.join('\n'), [1, 2]);
     for (const line of channels[2]) {
       const {args, kwArgs} = Protocol.parseBattleLine(line);
-      this.foeClient.add(args as never, kwArgs as never);
+      this.foeReader.add(args as string[], kwArgs as Record<string, unknown>);
     }
     const lines = channels[1];
     let out = '';
@@ -370,7 +373,7 @@ export class BattleSession {
     };
   }
 
-  // By name, as the AI does: while Illusion holds, what Zoroark does is filed under its disguise.
+  // By name, as the AI does: while Illusion holds, what Zoroark does is filed under its disguise until it breaks.
   private seenByFoe(p: SimPokemon): SeenByFoe | null {
     const known = this.foeClient.p1.team.find(c => c.originalIdent === `p1: ${p.name}`);
     if (!known) return null;

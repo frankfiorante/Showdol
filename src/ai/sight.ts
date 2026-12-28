@@ -2,16 +2,19 @@ import {Battle, Pokemon, Teams, extractChannelMessages, toID, type PRNGSeed, typ
 import {Battle as ClientBattle, type Pokemon as ClientPokemon} from '@pkmn/client';
 import {Protocol} from '@pkmn/protocol';
 import {gens} from '@/engine/gens';
+import {IllusionAwareReader} from '@/engine/illusion';
 import {FORMAT} from '@/engine/puzzle';
 import {likelySet, type Seen} from './sets';
 
 /** One side's view of the battle: its own channel of the log, the same as a Showdown player gets. */
 export class Sight {
   private readonly client: ClientBattle;
+  private readonly reader: IllusionAwareReader;
   private cursor = 0;
 
   constructor(private readonly side: Side) {
     this.client = new ClientBattle(gens, side.id as never, side.team as never);
+    this.reader = new IllusionAwareReader(this.client);
   }
 
   catchUp() {
@@ -21,7 +24,7 @@ export class Sight {
     const channel = (this.side.n + 1) as 1 | 2;
     for (const line of extractChannelMessages(fresh.join('\n'), [channel])[channel]) {
       const {args, kwArgs} = Protocol.parseBattleLine(line);
-      this.client.add(args as never, kwArgs as never);
+      this.reader.add(args as string[], kwArgs as Record<string, unknown>);
     }
   }
 
