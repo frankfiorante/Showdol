@@ -339,6 +339,7 @@ button.move:disabled { opacity: .5; }
 .tool-row button:not(.quiet) { min-height: 38px; font-size: 13px; padding: 0 12px; }
 .tool-row button.quiet { min-height: 38px; margin-left: auto; }
 .tool-row p { margin: 0; }
+.tool-row > .row { margin-left: auto; }
 button.tera { display: inline-flex; align-items: center; gap: 7px; }
 button.tera[aria-pressed="true"] { border-color: #2b9e90; background: #40b5a5; color: #10221f; }
 button.tera svg { flex: none; fill: var(--you); }
