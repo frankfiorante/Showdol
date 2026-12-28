@@ -1,7 +1,8 @@
 import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import {join} from 'node:path';
-import {PRNG} from '@pkmn/sim';
-import {BattleSession, ChoiceError, type StepResult} from '@/engine/session';
+import {PRNG, State, type Battle} from '@pkmn/sim';
+import {heuristicOpponent} from '@/ai/heuristic';
+import {BattleSession, ChoiceError, type Opponent, type StepResult} from '@/engine/session';
 import {generateTeams} from '@/engine/practice-teams';
 import {frameField, type BattleView, type Frame, type FrameMon, type PokemonView} from '@/engine/view';
 import type {PuzzleFile} from '@/engine/puzzle';
@@ -35,6 +36,39 @@ function firstDiff(a: string[], b: string[]) {
 function fail(msg: string): never {
   console.error(`FAIL: ${msg}`);
   process.exit(1);
+}
+
+function changedPath(a: unknown, b: unknown, path: string): string {
+  if (a && b && typeof a === 'object' && typeof b === 'object') {
+    const x = a as Record<string, unknown>, y = b as Record<string, unknown>;
+    for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) {
+      if (JSON.stringify(x[k]) !== JSON.stringify(y[k])) return changedPath(x[k], y[k], `${path}.${k}`);
+    }
+  }
+  return `${path}: ${JSON.stringify(a)?.slice(0, 80)} -> ${JSON.stringify(b)?.slice(0, 80)}`;
+}
+
+// A resumed game replays the AI's past choices without asking it again, so its thinking must leave the battle untouched.
+function watched(where: () => string): Opponent {
+  const ai = heuristicOpponent();
+  let decision = 0;
+  const snapshot = (battle: Battle) => {
+    try {
+      return State.serializeBattle(battle);
+    } catch (e) {
+      fail(`couldn't snapshot the battle around AI decision ${decision} (${(e as Error).message}): the AI likely left one of its stand-in Pokémon in it ${where()}`);
+    }
+  };
+  return {
+    choose(req, battle, rng) {
+      const before = snapshot(battle), json = JSON.stringify(before);
+      const choice = ai.choose(req, battle, rng);
+      const after = snapshot(battle);
+      if (JSON.stringify(after) !== json) fail(`AI decision ${decision} changed ${changedPath(before, after, 'battle')} ${where()}`);
+      decision++;
+      return choice;
+    },
+  };
 }
 
 // The sim announces these as their base species.
@@ -89,8 +123,10 @@ for (let i = 0; i < n; i++) {
     practice++;
   }
   const init = {playerTeam: pz.player, aiTeam: pz.ai, battleSeed: PRNG.generateSeed(), aiSeed: PRNG.generateSeed()};
-  const s = new BattleSession(init);
   const choiceSeed = PRNG.generateSeed();
+  const date = pz.date;
+  const seedInfo = () => `on ${date}, seeds ${JSON.stringify({battle: init.battleSeed, ai: init.aiSeed, choices: choiceSeed})}`;
+  const s = new BattleSession({...init, opponent: watched(seedInfo)});
   const rng = new PRNG(choiceSeed);
   let step = s.start();
   frame = noFrame();
@@ -150,8 +186,8 @@ for (let i = 0; i < n; i++) {
 
   // Resume from a random save point, then replay only the player's later choices.
   const cut = savePoints[rng.random(savePoints.length)];
-  const resumed = new BattleSession({...init, inputLog: s.inputLog.slice(0, cut)});
-  const repro = `on ${pz.date}, cut ${cut} of ${s.inputLog.length}, seeds ${JSON.stringify({battle: init.battleSeed, ai: init.aiSeed, choices: choiceSeed})}`;
+  const repro = `${seedInfo()}, cut ${cut} of ${s.inputLog.length}`;
+  const resumed = new BattleSession({...init, inputLog: s.inputLog.slice(0, cut), opponent: watched(() => `resuming ${repro}`)});
   let rstep = resumed.start();
   for (const line of s.inputLog.slice(cut)) {
     try {
@@ -181,4 +217,4 @@ const ms = performance.now() - t0;
 console.log(`${n} battles (${practice} with practice teams): player won ${wins}, forfeits ${forfeits}, avg turns ${(turns / n).toFixed(1)}, rejected choices ${rejected}`);
 console.log(`foe types matched and speed/ability estimates contained the real values in ${hintChecks} checks`);
 console.log(`${events} turn events; the last frame matched the view after every step`);
-console.log(`resumes identical; ${(ms / n).toFixed(1)} ms per battle incl. replay`);
+console.log(`resumes identical and the AI left every battle untouched; ${(ms / n).toFixed(1)} ms per battle incl. replay`);
