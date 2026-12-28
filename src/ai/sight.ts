@@ -1,0 +1,126 @@
+import {Battle, Pokemon, Teams, extractChannelMessages, type PRNGSeed, type Side} from '@pkmn/sim';
+import {Battle as ClientBattle, type Pokemon as ClientPokemon} from '@pkmn/client';
+import {Protocol} from '@pkmn/protocol';
+import {gens} from '@/engine/gens';
+import {FORMAT} from '@/engine/puzzle';
+import {likelySet, type Seen} from './sets';
+
+/** One side's view of the battle: its own channel of the log, the same as a Showdown player gets. */
+export class Sight {
+  private readonly client: ClientBattle;
+  private cursor = 0;
+
+  constructor(private readonly side: Side) {
+    this.client = new ClientBattle(gens, side.id as never, side.team as never);
+  }
+
+  catchUp() {
+    const {log} = this.side.battle;
+    const fresh = log.slice(this.cursor);
+    this.cursor = log.length;
+    const channel = (this.side.n + 1) as 1 | 2;
+    for (const line of extractChannelMessages(fresh.join('\n'), [channel])[channel]) {
+      const {args, kwArgs} = Protocol.parseBattleLine(line);
+      this.client.add(args as never, kwArgs as never);
+    }
+  }
+
+  /** The foe's active Pokémon as this side can judge it, or null if there isn't one. */
+  foeActive(): SeenFoe | null {
+    const real = this.side.foe.active[0];
+    const view = this.client[this.side.foe.id as 'p1' | 'p2'].active[0];
+    if (!real?.hp || !view) return null;
+    return {mon: real.transformed ? real : guess(real, view), sleepAttempts: view.statusState.sleepTurns};
+  }
+}
+
+export interface SeenFoe {
+  /** The likeliest set for what's shown, with the battle state anyone can see. */
+  mon: Pokemon;
+  /** Turns it has tried to move while asleep. */
+  sleepAttempts: number;
+}
+
+function seen(view: ClientPokemon): Seen {
+  const originalItem = view.item && ['', 'found', 'frisked'].includes(view.itemEffect) ? view.item : view.lastItem || undefined;
+  return {
+    moves: view.moveSlots.filter(s => !s.virtual && s.id !== 'struggle').map(s => s.id),
+    ability: view.baseAbility || view.ability || undefined,
+    item: originalItem,
+    teraType: view.terastallized || undefined,
+  };
+}
+
+/** The item it holds now: known, known to be gone, or the likely set's. */
+function heldItem(view: ClientPokemon, likely: string) {
+  if (view.item) return view.item;
+  return view.lastItem ? '' : likely;
+}
+
+// Built on a battle of its own, so making one never touches the real battle (the constructor can draw from its PRNG).
+let scratch: Side | null = null;
+function scratchSide() {
+  if (!scratch) {
+    const battle = new Battle({formatid: FORMAT as never, seed: 'sodium,00000000000000000000000000000000' as PRNGSeed});
+    battle.setPlayer('p1', {name: 'Scratch', team: Teams.pack([{species: 'Mew', moves: ['pound'], level: 50} as never])});
+    scratch = battle.sides[0];
+  }
+  return scratch;
+}
+
+function build(species: string, view: ClientPokemon, real: Pokemon) {
+  const s = seen(view);
+  const likely = likelySet(species, s);
+  const set = {
+    name: real.name,
+    species,
+    level: view.level,
+    gender: view.gender || 'M',
+    moves: likely?.moves ?? (s.moves.length ? s.moves : ['struggle']),
+    ability: view.ability || likely?.ability || 'No Ability',
+    item: heldItem(view, likely?.item ?? ''),
+    teraType: s.teraType ?? likely?.teraType ?? real.species.types[0],
+    evs: likely?.evs ?? {hp: 85, atk: 85, def: 85, spa: 85, spd: 85, spe: 85},
+    ivs: likely?.ivs ?? {hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31},
+  };
+  return new Pokemon(set as never, scratchSide());
+}
+
+// The guess supplies everything hidden (moves, item, ability, stats); everything else is what shows on the field.
+function guess(real: Pokemon, view: ClientPokemon): Pokemon {
+  let mon: Pokemon;
+  try {
+    mon = build(view.speciesForme, view, real);
+  } catch {
+    mon = build(view.baseSpeciesForme, view, real);
+  }
+  for (const slot of mon.moveSlots) {
+    const used = view.moveSlots.find(s => s.id === slot.id)?.ppUsed;
+    slot.pp = Math.max(0, slot.maxpp - (Array.isArray(used) ? used[0] : used ?? 0));
+    const encore = real.volatiles.encore?.move;
+    slot.disabled = (!!encore && slot.id !== encore) || real.volatiles.disable?.move === slot.id;
+  }
+  const {choicelock: _, ...shownVolatiles} = real.volatiles;
+  const changedType = !!real.volatiles.typechange;
+  const visible: Record<string | symbol, unknown> = {
+    battle: real.battle,
+    side: real.side,
+    hp: Math.max(1, Math.round((view.hp / view.maxhp) * mon.maxhp)),
+    status: real.status,
+    // Copies, as the sim stores each handler's holder in its state, and that must not be left pointing at this proxy.
+    statusState: {...real.statusState},
+    boosts: real.boosts,
+    volatiles: Object.fromEntries(Object.entries(shownVolatiles).map(([id, state]) => [id, {...state}])),
+    isActive: real.isActive,
+    activeTurns: real.activeTurns,
+    lastMove: real.lastMove,
+    position: real.position,
+    fainted: real.fainted,
+    terastallized: real.terastallized,
+    ...(real.terastallized && {teraType: real.teraType}),
+    ...(changedType && {types: real.types, apparentType: real.apparentType}),
+    addedType: real.addedType,
+    illusion: null,
+  };
+  return new Proxy(mon, {get: (t, k, r) => (k in visible ? visible[k] : Reflect.get(t, k, r))});
+}

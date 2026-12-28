@@ -1,0 +1,69 @@
+// The most likely Random Battle set for a Pokémon, given what's been seen of it: a Showdown player can look up
+// the format's sets the same way. The table is sampled from the generator by scripts/gen-sets.ts.
+import table from '@/data/randbats-sets.json';
+import {lookupBySpecies} from '@/engine/hints';
+
+export interface KnownSpecies {
+  /** Each role's Tera types, by how often the generator picked them. */
+  tera: Record<string, Record<string, number>>;
+  /** [times generated, role, move ids, ability id, item id, EVs that aren't 85 (e.g. "hp81 atk0")], commonest first. */
+  sets: [number, string, string, string, string, string?][];
+}
+export type KnownSets = Record<string, KnownSpecies>;
+
+const known = table as unknown as KnownSets;
+
+export interface Seen {
+  moves: string[];
+  ability?: string;
+  /** The item it started with, once that's known. */
+  item?: string;
+  teraType?: string;
+}
+
+export interface LikelySet {
+  moves: string[];
+  ability: string;
+  item: string;
+  teraType: string;
+  evs: Record<string, number>;
+  ivs: Record<string, number>;
+}
+
+const STATS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
+
+function spread(changes = '') {
+  const evs = Object.fromEntries(STATS.map(s => [s, 85]));
+  for (const change of changes.split(' ').filter(Boolean)) evs[change.match(/^[a-z]+/)![0]] = Number(change.match(/\d+$/)![0]);
+  // The generator zeroes Attack and Speed IVs along with their EVs.
+  const ivs = Object.fromEntries(STATS.map(s => [s, (s === 'atk' || s === 'spe') && evs[s] === 0 ? 0 : 31]));
+  return {evs, ivs};
+}
+
+/** Every reveal that doesn't fit a set rules it out, unless nothing fits: then the closest set wins. */
+export function likelySet(species: string, seen: Seen): LikelySet | undefined {
+  const data = lookupBySpecies(known, species);
+  if (!data?.sets.length) return undefined;
+  let best = data.sets[0];
+  let bestScore = -Infinity;
+  for (const set of data.sets) {
+    const [n, role, moves, ability, item] = set;
+    const pool = moves.split(' ');
+    const teras = data.tera[role] ?? {};
+    const teraShare = seen.teraType ? (teras[seen.teraType] ?? 0) / Object.values(teras).reduce((a, b) => a + b, 0) : 1;
+    const misses = seen.moves.filter(m => !pool.includes(m)).length + Number(!!seen.ability && seen.ability !== ability) +
+      Number(seen.item !== undefined && seen.item !== item) + Number(!teraShare);
+    const score = -misses * 1e6 + Math.log(n * (teraShare || 1));
+    if (score > bestScore) [best, bestScore] = [set, score];
+  }
+  const [, role, moves, ability, item, evs] = best;
+  const teras = Object.entries(data.tera[role] ?? {}).sort(([, a], [, b]) => b - a);
+  const unseen = moves.split(' ').filter(m => !seen.moves.includes(m));
+  return {
+    moves: [...seen.moves, ...unseen].slice(0, Math.max(4, seen.moves.length)),
+    ability: seen.ability ?? ability,
+    item: seen.item ?? item,
+    teraType: seen.teraType ?? teras[0]?.[0] ?? 'Normal',
+    ...spread(evs),
+  };
+}

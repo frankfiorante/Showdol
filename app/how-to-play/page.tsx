@@ -21,7 +21,8 @@ export default function HowToPlay() {
         </p>
         <p>
           You see your own team before you start. The opponent&apos;s team stays hidden until each Pokémon is sent
-          out. The AI, on the other hand, knows your whole team, so plan for that.
+          out. The AI plays by the same rules: it learns your Pokémon as they appear, and works out their likely
+          moves, item and ability from what they reveal and the sets Random Battle gives them.
         </p>
       </section>
 

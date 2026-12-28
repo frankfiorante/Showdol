@@ -1,9 +1,10 @@
-// Sees the whole battle, including the player's full team (docs/plan.md).
+// Knows its own team, but judges the foe only by what's been revealed, guessing the rest from the format's sets.
 // Scores are rough points: ~100 for an attack that does a full HP bar.
 import type {Battle, Move, Pokemon, PRNG, Side} from '@pkmn/sim';
 import type {BotRequest} from '@/engine/random-bot';
 import type {Opponent} from '@/engine/opponent';
 import {estimate, type DamageEstimate} from './calc';
+import {Sight, type SeenFoe} from './sight';
 
 export interface AIWeights {
   /** Bonus scaled by KO chance. */
@@ -76,6 +77,7 @@ const AT_FOE = new Set(['normal', 'any', 'adjacentFoe', 'allAdjacentFoes', 'allA
 const IDLE_SCORE = 15;
 
 export function heuristicOpponent(w: AIWeights = DEFAULT_WEIGHTS): Opponent {
+  const sights = new WeakMap<Side, Sight>();
   return {
     choose(req, battle, rng) {
       // The sim breaks ties between equal-priority event handlers (getStat's, for one) with the battle's PRNG,
@@ -84,7 +86,10 @@ export function heuristicOpponent(w: AIWeights = DEFAULT_WEIGHTS): Opponent {
       battle.prng = prng.clone();
       try {
         const me = battle.sides.find(s => s.activeRequest === (req as unknown))!;
-        const ai = new Evaluator(battle, me, w);
+        let sight = sights.get(me);
+        if (!sight) sights.set(me, (sight = new Sight(me)));
+        sight.catchUp();
+        const ai = new Evaluator(battle, me, sight.foeActive(), w);
         const options = req.forceSwitch ? ai.forcedSwitchOptions(req) : ai.turnOptions(req);
         return pick(options, rng, w) ?? 'default';
       } finally {
@@ -108,41 +113,17 @@ function pick(options: Option[], rng: PRNG, w: AIWeights): string | undefined {
 
 const fainted = (cond: string) => cond.endsWith(' fnt');
 
-// A Zoroark under Illusion is judged as its disguise (species, types, ability, item, stats), with what shows
-// on the field taken from the Zoroark itself: HP percentage, status, boosts, volatiles and Tera.
-function asSeen(p: Pokemon): Pokemon {
-  const shown = p.illusion;
-  if (!shown) return p;
-  const visible: Record<string | symbol, unknown> = {
-    hp: Math.max(1, Math.round((p.hp / p.maxhp) * shown.maxhp)),
-    status: p.status,
-    // Copies, as the sim stores each handler's holder in its state, and that must not be left pointing at this proxy.
-    statusState: {...p.statusState},
-    abilityState: {...shown.abilityState},
-    itemState: {...shown.itemState},
-    speciesState: {...shown.speciesState},
-    boosts: p.boosts,
-    volatiles: Object.fromEntries(Object.entries(p.volatiles).map(([id, state]) => [id, {...state}])),
-    isActive: true,
-    activeTurns: p.activeTurns,
-    lastMove: p.lastMove,
-    position: p.position,
-    terastallized: p.terastallized,
-    ...(p.terastallized && {teraType: p.teraType}),
-  };
-  return new Proxy(shown, {get: (t, k, r) => (k in visible ? visible[k] : Reflect.get(t, k, r))});
-}
-
 class Evaluator {
   readonly foe: Side;
   readonly self: Pokemon;
   readonly target: Pokemon | null;
+  private readonly sleepAttempts: number;
 
-  constructor(readonly battle: Battle, readonly me: Side, readonly w: AIWeights) {
+  constructor(readonly battle: Battle, readonly me: Side, seen: SeenFoe | null, readonly w: AIWeights) {
     this.foe = me.foe;
     this.self = me.active[0];
-    const foeActive = this.foe.active[0];
-    this.target = foeActive?.hp ? asSeen(foeActive) : null;
+    this.target = seen?.mon ?? null;
+    this.sleepAttempts = seen?.sleepAttempts ?? 0;
   }
 
   private hpFrac(p: Pokemon) {
@@ -204,9 +185,19 @@ class Evaluator {
   private foeCantAct() {
     const foe = this.target!;
     if (foe.volatiles.mustrecharge) return true;
-    if (foe.status !== 'slp') return false;
-    const left = foe.statusState.time - (foe.hasAbility('earlybird') ? 2 : 1);
-    return left > 0 && !foe.moveSlots.some(s => this.battle.dex.moves.get(s.id).sleepUsable);
+    if (foe.status !== 'slp' || foe.moveSlots.some(s => this.battle.dex.moves.get(s.id).sleepUsable)) return false;
+    return this.stillAsleepChance() > 0.5;
+  }
+
+  // Sleep lasts 1-3 attempts to move, or 2 after Rest, and Early Bird counts each attempt twice. How long it
+  // rolled is hidden; only the attempts it has slept through so far show.
+  private stillAsleepChance() {
+    const foe = this.target!;
+    const step = foe.hasAbility('earlybird') ? 2 : 1;
+    const rested = foe.statusState.source?.side === this.foe;
+    const asleepAfter = (attempts: number) => (rested ? [3] : [2, 3, 4]).filter(t => t - step * attempts > 0);
+    const sofar = asleepAfter(this.sleepAttempts).length;
+    return sofar ? asleepAfter(this.sleepAttempts + 1).length / sofar : 0;
   }
 
   forcedSwitchOptions(req: BotRequest): Option[] {
@@ -241,8 +232,8 @@ class Evaluator {
       });
     }
 
-    // The sim marks a trap by an unrevealed ability (Shadow Tag, Arena Trap...) as 'hidden' and
-    // leaves it out of the request; the AI sees the whole battle, so it checks the Pokémon itself.
+    // The sim leaves a trap by an unrevealed ability (Shadow Tag, Arena Trap...) out of the request. A player
+    // finds out by trying to switch and being refused, so checking the Pokémon itself gives nothing away.
     if (!active.trapped && !this.self.trapped) {
       // Switching gives the foe a free hit, so only consider it under pressure: likely to be KO'd,
       // losing the damage race badly, unable to hurt the foe, or idle while it can set up.

@@ -102,6 +102,7 @@ const fileFor = (date: string) => join(outDir, `${date}.json`);
 const insertFieldAfter = (obj: object, afterKey: string, key: string, value: unknown) =>
   Object.fromEntries(Object.entries(obj).flatMap(([k, v]) => (k === afterKey ? [[k, v], [key, value]] : [[k, v]])));
 const force = process.argv.includes('--force');
+const repar = process.argv.includes('--repar');
 const opts = {
   battles: Number(arg('battles') ?? 100),
   min: Number(arg('min') ?? 0.2),
@@ -148,7 +149,8 @@ if (process.argv.includes('--check')) {
   for (const date of dates.filter((_, i) => i % shard.k === shard.i)) {
     const saved: PuzzleFile = JSON.parse(readFileSync(fileFor(date), 'utf8'));
     const stats = evaluateMatchup(saved.player, saved.ai, saved.curation?.battles ?? opts.battles, `curate:${date}:${saved.reroll}`);
-    const updated: PuzzleFile = {...saved, curation: {battles: stats.battles, playerWins: stats.p1Wins}};
+    const {par: _, ...rest} = saved;
+    const updated: PuzzleFile = {...rest, curation: {battles: stats.battles, playerWins: stats.p1Wins}};
     const ordered = stats.par ? insertFieldAfter(updated, 'curation', 'par', stats.par) : updated;
     writeFileSync(fileFor(date), JSON.stringify(ordered, null, 2) + '\n');
     console.log(JSON.stringify({date, was: saved.curation?.playerWins ?? null, now: stats.p1Wins, par: stats.par} satisfies ParRow));
@@ -175,7 +177,7 @@ if (process.argv.includes('--check')) {
     backfilled++;
   }
   if (backfilled) console.log(`added playerSets to ${backfilled} existing file(s)`);
-  const needPar = dates.filter(d => !todo.includes(d) && !JSON.parse(readFileSync(fileFor(d), 'utf8')).par);
+  const needPar = dates.filter(d => !todo.includes(d) && (repar || !JSON.parse(readFileSync(fileFor(d), 'utf8')).par));
   if (needPar.length) {
     const jobs = Math.min(needPar.length, Number(arg('jobs') ?? Math.max(1, availableParallelism() - 1)));
     const t0 = performance.now();
@@ -185,7 +187,7 @@ if (process.argv.includes('--check')) {
     const drifted = rows.filter(r => r.was !== null && r.was !== r.now).sort((a, b) => a.date.localeCompare(b.date));
     for (const r of drifted) console.log(`${r.date}  curation win count ${r.was} → ${r.now} (AI changed since curation)`);
     const missing = rows.filter(r => !r.par).length;
-    console.log(`added par to ${rows.length - missing} existing file(s)${missing ? `, ${missing} had no wins to take it from` : ''} in ${((performance.now() - t0) / 1000).toFixed(0)}s with ${jobs} jobs`);
+    console.log(`${repar ? 'recalculated' : 'added'} par for ${rows.length - missing} existing file(s)${missing ? `, ${missing} had no wins to take it from` : ''} in ${((performance.now() - t0) / 1000).toFixed(0)}s with ${jobs} jobs`);
   }
   if (todo.length) {
     const jobs = Math.min(todo.length, Number(arg('jobs') ?? Math.max(1, availableParallelism() - 1)));

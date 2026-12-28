@@ -18,7 +18,7 @@ Showdol is a daily Pokémon battle: one Gen 9 Random Battle (S/V singles) a day 
 | Question | Decision |
 | --- | --- |
 | Opponent | Heuristic AI, beatable but not free |
-| AI information | Sees the player's full team |
+| AI information | Revealed information plus likely Random Battle sets |
 | Sets | Gen 9 Random Battle sets |
 | Teams | Same player team and same AI team for everyone each day |
 | Luck | Separate battle rolls for each player |
@@ -98,7 +98,7 @@ The AI is a heuristic bot: each turn it scores every legal option and picks the 
 5. **Terastallizing:** one simple rule. Tera when it flips a knockout either way.
 6. **Pick:** take the highest score, with a small seeded random chance of the second-best option.
 
-**Information:** v1 lets the AI see the player's full team, which is simpler and slightly harder to beat. A later version can limit it to revealed information plus likely Random Battle sets.
+**Information:** v1 let the AI see the player's full team. It now sees only what a player would, and guesses the rest from the likeliest Random Battle set that fits what's been revealed.
 
 **Test harness (offline, Node):**
 
