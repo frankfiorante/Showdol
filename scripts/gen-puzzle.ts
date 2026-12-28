@@ -113,7 +113,8 @@ interface Row { date: string; attempts: Curated['attempts']; balanced: boolean; 
 interface ParRow { date: string; was: number | null; now: number; par: PuzzleFile['par'] | null }
 
 if (process.argv.includes('--check')) {
-  // Existing files must still regenerate to the same teams, which catches package upgrades.
+  // Files made with the installed packages must still regenerate to the same teams, which catches an upgrade
+  // before it reaches a batch. Older files can't be regenerated, but KV keeps their teams, so they're only listed.
   if (!existsSync(outDir)) {
     console.error('No public/puzzles/ folder. Run pnpm puzzles:pull first.');
     process.exit(1);
@@ -122,16 +123,26 @@ if (process.argv.includes('--check')) {
   const toCheck = pickedDates
     ? dates
     : readdirSync(outDir).filter(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)).map(f => f.slice(0, 10)).sort();
+  const installed = `sim ${pkgVersion('@pkmn/sim')}, randoms ${pkgVersion('@pkmn/randoms')}`;
   let checked = 0;
   const changed: string[] = [];
+  const otherVersions: Record<string, number> = {};
   for (const date of toCheck) {
     if (!existsSync(fileFor(date))) continue;
     const saved: PuzzleFile = JSON.parse(readFileSync(fileFor(date), 'utf8'));
+    const madeWith = `sim ${saved.generator.sim}, randoms ${saved.generator.randoms}`;
+    if (madeWith !== installed) {
+      otherVersions[madeWith] = (otherVersions[madeWith] ?? 0) + 1;
+      continue;
+    }
     const again = generatePuzzle(date, saved.reroll);
     if (again.player !== saved.player || again.ai !== saved.ai) changed.push(date);
     checked++;
   }
   console.log(`${checked} files checked, ${changed.length} would change${changed.length ? `: ${changed.join(', ')}` : ''}`);
+  for (const [versions, n] of Object.entries(otherVersions)) {
+    console.log(`${n} made with ${versions} skipped: they can't be regenerated with ${installed}, and KV keeps their teams`);
+  }
   if (changed.length) process.exit(1);
 } else if (shard && process.argv.includes('--backfill-par')) {
   for (const date of dates.filter((_, i) => i % shard.k === shard.i)) {
