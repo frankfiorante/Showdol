@@ -6,6 +6,7 @@ import {STATUS_LABELS, boostLabel, hpColor, hpPercent, typeVars} from './format'
 import {Sprite} from './Sprite';
 import {WithPokemonTip} from './PokemonTip';
 import {WithMoveTip} from './MoveTip';
+import {UnseenIcon} from './Eye';
 import {ShareButton} from './ShareButton';
 import {ResultView} from './ResultView';
 import {ChevronLeft} from './Nav';
@@ -591,12 +592,16 @@ function Controls({view, prompt, pending, playing, onSkip, notice, onChoose, onF
             const slot = switchable.get(p.teamIndex!);
             const pct = hpPercent(p.hp, p.maxhp);
             const status = p.status && !p.fainted ? STATUS_LABELS[p.status] ?? p.status : '';
+            const unseen = p.seenByFoe === null;
             return (
               <WithPokemonTip key={p.teamIndex} p={p}>
                 <button className={`switch ${p.active ? 'is-active' : ''} ${p.fainted ? 'is-fainted' : ''}`}
                   disabled={disabled || slot === undefined} onClick={() => slot && onChoose(`switch ${slot}`)}
-                  aria-label={`Switch to ${p.species}, ${p.fainted ? 'fainted' : `${Math.ceil(pct)}% HP`}${status ? `, ${status}` : ''}`}>
-                  <Sprite species={p.species} size={36} type={p.types[0]} />
+                  aria-label={`Switch to ${p.species}, ${p.fainted ? 'fainted' : `${Math.ceil(pct)}% HP`}${status ? `, ${status}` : ''}${unseen ? ', not seen by the foe' : ''}`}>
+                  <span className="switch-sprite">
+                    <Sprite species={p.species} size={36} type={p.types[0]} />
+                    {unseen && <span className="unseen-badge"><UnseenIcon /></span>}
+                  </span>
                   <span className="switch-text">
                     <span className="switch-name">{p.species}</span>
                     <span className="switch-state">

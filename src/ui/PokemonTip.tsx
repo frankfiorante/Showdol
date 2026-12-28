@@ -4,6 +4,7 @@ import type {ReactNode} from 'react';
 import type {PlayerSetInfo} from '@/engine/puzzle';
 import type {PokemonView} from '@/engine/view';
 import {STATUS_LABELS, hpPercent, typeVars} from './format';
+import {SeenIcon} from './Eye';
 import {Tooltip, useTooltip} from './Tooltip';
 
 const STAT_LABELS: [string, string][] = [['atk', 'Atk'], ['def', 'Def'], ['spa', 'SpA'], ['spd', 'SpD'], ['spe', 'Spe']];
@@ -40,14 +41,25 @@ function Line({label, children}: {label: string; children: ReactNode}) {
 }
 
 function OwnDetails({p}: {p: PokemonView}) {
+  const seen = p.seenByFoe;
   return (
     <>
-      <Line label="Ability:">{p.ability ?? '—'}</Line>
-      <Line label="Item:">{p.item ?? p.lostItem ?? 'None'}</Line>
+      <Line label="Ability:">{p.ability ?? '—'}{seen?.ability && <SeenIcon label="Seen by the foe" />}</Line>
+      <Line label="Item:">{p.item ?? p.lostItem ?? 'None'}{seen?.item && <SeenIcon label="Seen by the foe" />}</Line>
       {p.stats && <StatList stats={p.stats} modified={p.modifiedStats} />}
-      <MoveList p={p} />
+      <MoveList p={p} seen={seen?.moves.length ? seen.moves : undefined} />
+      {seen !== undefined && <SeenNote p={p} />}
     </>
   );
+}
+
+function SeenNote({p}: {p: PokemonView}) {
+  const seen = p.seenByFoe;
+  if (!seen) return <p className="tip-note">The foe hasn&apos;t seen {p.species} yet.</p>;
+  if (!seen.ability && !seen.item && !seen.moves.length) {
+    return <p className="tip-note">The foe hasn&apos;t seen its ability, item or moves yet.</p>;
+  }
+  return <p className="tip-note"><SeenIcon /> Seen by the foe</p>;
 }
 
 function StatList({stats, modified = {}}: {stats: Record<string, number>; modified?: PokemonView['modifiedStats']}) {
@@ -96,7 +108,7 @@ function FoeDetails({p}: {p: PokemonView}) {
   );
 }
 
-function MoveList({p, title}: {p: PokemonView; title?: string}) {
+function MoveList({p, title, seen}: {p: PokemonView; title?: string; seen?: string[]}) {
   if (!p.moveDetails?.length) return null;
   return (
     <div className="tip-moves">
@@ -106,6 +118,7 @@ function MoveList({p, title}: {p: PokemonView; title?: string}) {
           <li key={m.name}>
             <Badge type={m.type} /> <span>{m.name}</span>
             {m.maxpp ? <span className="muted small pp">{m.pp}/{m.maxpp}</span> : null}
+            {seen && (seen.includes(m.name) ? <SeenIcon label="Seen by the foe" /> : <span className="eye" />)}
           </li>
         ))}
       </ul>

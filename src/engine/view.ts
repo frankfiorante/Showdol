@@ -32,10 +32,20 @@ export interface PokemonView {
   possibleAbilities?: string[];
   /** Player only, while its Illusion holds: the species the foe sees it as. */
   disguise?: string;
+  /** Player only, in battle: what the AI has seen of it, or null while the AI hasn't seen it at all. */
+  seenByFoe?: SeenByFoe | null;
   /** Foe only: it used Transform (or Imposter), so species, stats and moves are copies. */
   transformed?: boolean;
   /** Foe only: Speed from public info (base stat, level, Random Battle spreads). */
   speed?: SpeedEstimate;
+}
+
+export interface SeenByFoe {
+  ability: boolean;
+  /** The item it holds, or the one it lost if it holds nothing. */
+  item: boolean;
+  /** Names of the moves the AI has seen, from those it has now. */
+  moves: string[];
 }
 
 export interface SpeedEstimate {

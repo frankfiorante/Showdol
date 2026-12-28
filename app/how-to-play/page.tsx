@@ -24,6 +24,10 @@ export default function HowToPlay() {
           out. The AI plays by the same rules: it learns your Pokémon as they appear, and works out their likely
           moves, item and ability from what they reveal and the sets Random Battle gives them.
         </p>
+        <p>
+          To see what the AI knows, tap one of your Pokémon. A red eye marks the moves, item and ability it has seen,
+          and in your team a crossed-out eye marks the Pokémon it hasn&apos;t seen yet.
+        </p>
       </section>
 
       <section className="prose">

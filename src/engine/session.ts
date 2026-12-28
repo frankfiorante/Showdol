@@ -15,8 +15,8 @@ import {
 import {decisionSeed, type Opponent} from './opponent';
 import {heuristicOpponent} from '@/ai/heuristic';
 import type {
-  BattleResult, BattleView, ConditionView, Frame, FrameMon, MoveOption, PokemonView, Prompt, SideView, SpeedEstimate,
-  SwitchOption, TurnEvent, TurnEventKind,
+  BattleResult, BattleView, ConditionView, Frame, FrameMon, MoveOption, PokemonView, Prompt, SeenByFoe, SideView,
+  SpeedEstimate, SwitchOption, TurnEvent, TurnEventKind,
 } from './view';
 import {frameField} from './view';
 
@@ -54,6 +54,8 @@ const AI = 'AI';
 export class BattleSession {
   readonly sim: Battle;
   private readonly client: ClientBattle;
+  /** The AI's channel of the log, as its Sight reads it: what the AI knows of the player's team. */
+  private readonly foeClient: ClientBattle;
   private readonly formatter: LogFormatter;
   private readonly opponent: Opponent;
   private readonly aiSeed: string;
@@ -75,6 +77,7 @@ export class BattleSession {
     this.aiSeed = init.aiSeed;
     this.sim = new Battle({formatid: FORMAT as never, seed: init.battleSeed as PRNGSeed});
     this.client = new ClientBattle(gens, 'p1' as never, this.playerSets as never);
+    this.foeClient = new ClientBattle(gens, 'p2' as never, Teams.unpack(init.aiTeam) as never);
     this.formatter = new LogFormatter('p1', this.client);
     this.recordUsedMoves();
     this.sim.setPlayer('p1', {name: PLAYER, team: init.playerTeam});
@@ -176,11 +179,16 @@ export class BattleSession {
     return {view: this.view(), log, events};
   }
 
-  /** Feeds new sim output (player's channel only) to the client and formatter. */
+  /** Feeds new sim output to the client and formatter (player's channel) and the foe's client (AI's channel). */
   private feedClient(): {log: string[]; events: TurnEvent[]} {
     const fresh = this.sim.log.slice(this.cursor);
     this.cursor = this.sim.log.length;
-    const lines = extractChannelMessages(fresh.join('\n'), [1])[1];
+    const channels = extractChannelMessages(fresh.join('\n'), [1, 2]);
+    for (const line of channels[2]) {
+      const {args, kwArgs} = Protocol.parseBattleLine(line);
+      this.foeClient.add(args as never, kwArgs as never);
+    }
+    const lines = channels[1];
     let out = '';
     const events: TurnEvent[] = [];
     let move: TurnEvent | null = null;
@@ -350,6 +358,7 @@ export class BattleSession {
         stats: {...p.storedStats},
         modifiedStats: p.fainted ? undefined : modifiedStats(p.storedStats, this.ownContext(p), this.fieldContext()),
         disguise: p.isActive && p.illusion ? p.illusion.species.name : undefined,
+        seenByFoe: this.seenByFoe(p),
       };
       return view;
     });
@@ -359,6 +368,18 @@ export class BattleSession {
       totalPokemon: team.length,
       conditions: sideConditions(clientSide.sideConditions, clientSide.foe.sideConditions),
     };
+  }
+
+  // By name, as the AI does: while Illusion holds, what Zoroark does is filed under its disguise.
+  private seenByFoe(p: SimPokemon): SeenByFoe | null {
+    const known = this.foeClient.p1.team.find(c => c.originalIdent === `p1: ${p.name}`);
+    if (!known) return null;
+    // Transform copies the AI's own Pokémon's moves and ability.
+    const copied = p.transformed;
+    const ability = copied || [known.ability, known.baseAbility].some(a => toID(abilityName(a)) === p.ability);
+    const item = p.item ? toID(itemName(known.item)) === p.item : !!itemName(known.lastItem);
+    const moves = p.moveSlots.filter(m => copied || known.moveSlots.some(k => k.id === m.id)).map(m => m.move);
+    return {ability, item, moves};
   }
 
   private foeSide(): SideView {

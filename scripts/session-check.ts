@@ -1,6 +1,6 @@
 import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import {join} from 'node:path';
-import {PRNG, State, type Battle} from '@pkmn/sim';
+import {PRNG, State, Teams, type Battle} from '@pkmn/sim';
 import {heuristicOpponent} from '@/ai/heuristic';
 import {BattleSession, ChoiceError, type Opponent, type StepResult} from '@/engine/session';
 import {generateTeams} from '@/engine/practice-teams';
@@ -113,6 +113,72 @@ function checkEvents(step: StepResult, where: string) {
   if (JSON.stringify(frame.field) !== field) fail(`last frame's field ${JSON.stringify(frame.field)} differs from the view's ${field} ${where}`);
 }
 
+// What the AI has seen of the player's team must stay within what's on screen, and agree with Illusion and Transform.
+function checkSeen(v: BattleView, where: string) {
+  for (const p of v.me.team) {
+    const seen = p.seenByFoe;
+    if (seen === undefined) fail(`${p.species} has no seenByFoe ${where}`);
+    if (p.active && !p.disguise && seen === null) fail(`active ${p.species} not seen by the foe ${where}`);
+    const extra = seen?.moves.filter(m => !p.moveDetails?.some(d => d.name === m));
+    if (extra?.length) fail(`${p.species} seen moves ${extra} it doesn't have ${where}`);
+  }
+}
+
+function setOf(species: string, ability: string, item: string, moves: string[]) {
+  const evs = {hp: 85, atk: 85, def: 85, spa: 85, spd: 85, spe: 85}, ivs = {hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31};
+  return {name: species, species, ability, item, moves, level: 80, evs, ivs, teraType: 'Dark', gender: 'M'};
+}
+
+function scripted(choices: string[]): Opponent {
+  return {choose: () => choices.shift() ?? 'default'};
+}
+
+function checkDisguises() {
+  const player = Teams.pack([
+    setOf('Zoroark', 'Illusion', 'Life Orb', ['Night Daze', 'Flamethrower', 'Sludge Bomb', 'U-turn']),
+    setOf('Ditto', 'Imposter', 'Choice Scarf', ['Transform']),
+    setOf('Toxapex', 'Regenerator', 'Black Sludge', ['Toxic', 'Recover', 'Haze', 'Surf']),
+  ] as never);
+  const ai = Teams.pack([
+    setOf('Garchomp', 'Rough Skin', 'Rocky Helmet', ['Earthquake', 'Stealth Rock', 'Scale Shot', 'Fire Fang']),
+    setOf('Clefable', 'Magic Guard', 'Leftovers', ['Moonblast', 'Calm Mind', 'Soft-Boiled', 'Thunder Wave']),
+  ] as never);
+  const s = new BattleSession({
+    playerTeam: player, aiTeam: ai, battleSeed: 'sodium,11111111111111111111111111111111', aiSeed: 'sodium,22222222222222222222222222222222',
+    opponent: scripted(['move 2', 'move 1']),
+  });
+  const mon = (v: BattleView, name: string) => v.me.team.find(p => p.name === name)!;
+  const expect = (ok: boolean, what: string) => ok || fail(`disguises: ${what}`);
+
+  let v = s.start().view;
+  expect(mon(v, 'Zoroark').disguise === 'Toxapex', 'Zoroark leads disguised as Toxapex');
+  expect(mon(v, 'Zoroark').seenByFoe === null, 'a disguised Zoroark is unseen');
+  expect(mon(v, 'Toxapex').seenByFoe !== null, 'its disguise counts as seen');
+  expect(mon(v, 'Ditto').seenByFoe === null, 'Ditto is unseen on the bench');
+
+  v = s.choose('move 1').view;
+  expect(mon(v, 'Zoroark').seenByFoe === null, 'Zoroark stays unseen while the disguise holds');
+  const disguise = mon(v, 'Toxapex').seenByFoe;
+  expect(!!disguise && !disguise.item && !disguise.moves.length, "what Zoroark showed isn't marked on the real Toxapex");
+
+  v = s.choose('move 2').view;
+  const zoroark = mon(v, 'Zoroark');
+  expect(!zoroark.disguise && zoroark.seenByFoe?.ability === true, 'a broken Illusion reveals Zoroark and its ability');
+
+  v = s.choose('switch 2').view;
+  const ditto = mon(v, 'Ditto');
+  expect(ditto.active && ditto.species === 'Garchomp', 'Ditto is in, transformed');
+  const copied = ditto.seenByFoe;
+  expect(!!copied?.ability && copied.moves.length === ditto.moveDetails!.length && !copied.item, "a transformed Ditto's copied moves and ability are seen, its item isn't");
+
+  for (let turn = 0; !v.result && mon(v, 'Ditto').active && turn < 10; turn++) v = s.choose(v.prompt?.kind === 'switch' ? 'default' : 'move 1').view;
+  const after = mon(v, 'Ditto').seenByFoe;
+  expect(!!after?.ability && !after.moves.includes('Transform'), 'once out, Ditto shows Imposter as seen and Transform as unseen');
+  checkSeen(v, 'after the disguise battle');
+  console.log('Illusion and Transform agree with what the AI has seen');
+}
+checkDisguises();
+
 let wins = 0, forfeits = 0, rejected = 0, turns = 0, hintChecks = 0, practice = 0;
 const t0 = performance.now();
 for (let i = 0; i < n; i++) {
@@ -141,6 +207,11 @@ for (let i = 0; i < n; i++) {
     if (v.foe.team.length > 6) fail(`foe team > 6 on ${pz.date}: ${v.foe.team.map(f => f.name + '/' + f.species).join(', ')}`);
     for (const f of v.foe.team) if (!foeNames.has(f.name)) fail(`foe ${f.name} not on AI team`);
     if (v.foe.active && v.foe.active.maxhp !== 100) fail('foe HP should be a percentage');
+    checkSeen(v, `on turn ${v.turn} of ${pz.date}`);
+    const me = v.me.active;
+    if (me && s.sim.sides[0].active[0]?.transformed && (!me.seenByFoe?.ability || me.seenByFoe.moves.length !== me.moveDetails?.length)) {
+      fail(`transformed ${me.species} should show its copied moves and ability as seen on ${pz.date}`);
+    }
     // The tooltip's public estimates must contain the real hidden values.
     const shown = v.foe.active, real = s.sim.sides[1].active[0];
     // Illusion disguises the Pokémon on purpose; Transform is checked (its Speed is exact).
