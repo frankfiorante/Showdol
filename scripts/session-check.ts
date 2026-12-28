@@ -2,6 +2,7 @@ import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {PRNG, State, Teams, type Battle} from '@pkmn/sim';
 import {heuristicOpponent} from '@/ai/heuristic';
+import {Sight} from '@/ai/sight';
 import {BattleSession, ChoiceError, type Opponent, type StepResult} from '@/engine/session';
 import {generateTeams} from '@/engine/practice-teams';
 import {frameField, type BattleView, type Frame, type FrameMon, type PokemonView} from '@/engine/view';
@@ -136,7 +137,7 @@ function scripted(choices: string[]): Opponent {
 function checkDisguises() {
   const player = Teams.pack([
     setOf('Zoroark', 'Illusion', 'Life Orb', ['Night Daze', 'Flamethrower', 'Sludge Bomb', 'U-turn']),
-    setOf('Ditto', 'Imposter', 'Choice Scarf', ['Transform']),
+    setOf('Ditto', 'Imposter', 'Expert Belt', ['Transform']),
     setOf('Toxapex', 'Regenerator', 'Black Sludge', ['Toxic', 'Recover', 'Haze', 'Surf']),
   ] as never);
   const ai = Teams.pack([
@@ -170,6 +171,9 @@ function checkDisguises() {
   expect(ditto.active && ditto.species === 'Garchomp', 'Ditto is in, transformed');
   const copied = ditto.seenByFoe;
   expect(!!copied?.ability && copied.moves.length === ditto.moveDetails!.length && !copied.item, "a transformed Ditto's copied moves and ability are seen, its item isn't");
+  const sight = new Sight(s.sim.sides[1]);
+  sight.catchUp();
+  expect(sight.foeActive()?.mon.item !== 'expertbelt', "the AI doesn't see a transformed Ditto's unrevealed item");
 
   for (let turn = 0; !v.result && mon(v, 'Ditto').active && turn < 10; turn++) v = s.choose(v.prompt?.kind === 'switch' ? 'default' : 'move 1').view;
   const after = mon(v, 'Ditto').seenByFoe;

@@ -1,4 +1,4 @@
-import {Battle, Pokemon, Teams, extractChannelMessages, type PRNGSeed, type Side} from '@pkmn/sim';
+import {Battle, Pokemon, Teams, extractChannelMessages, toID, type PRNGSeed, type Side} from '@pkmn/sim';
 import {Battle as ClientBattle, type Pokemon as ClientPokemon} from '@pkmn/client';
 import {Protocol} from '@pkmn/protocol';
 import {gens} from '@/engine/gens';
@@ -30,7 +30,7 @@ export class Sight {
     const real = this.side.foe.active[0];
     const view = this.client[this.side.foe.id as 'p1' | 'p2'].active[0];
     if (!real?.hp || !view) return null;
-    return {mon: real.transformed ? real : guess(real, view), sleepAttempts: view.statusState.sleepTurns};
+    return {mon: real.transformed ? transformed(real, view) : guess(real, view), sleepAttempts: view.statusState.sleepTurns};
   }
 }
 
@@ -55,6 +55,23 @@ function seen(view: ClientPokemon): Seen {
 function heldItem(view: ClientPokemon, likely: string) {
   if (view.item) return view.item;
   return view.lastItem ? '' : likely;
+}
+
+// Transform copies the AI's own Pokémon's species, stats, moves and ability, but not the item, HP or Tera type.
+function transformed(real: Pokemon, view: ClientPokemon): Pokemon {
+  const likely = likelySet(view.baseSpeciesForme, seen(view));
+  const hidden: Record<string | symbol, unknown> = {
+    item: toID(heldItem(view, likely?.item ?? '')),
+    hp: Math.max(1, Math.round((view.hp / view.maxhp) * real.maxhp)),
+    ...(!real.terastallized && {teraType: likely?.teraType ?? real.baseSpecies.types[0]}),
+    // Copies, so the sim's handlers record this proxy as their holder in states the real battle never sees.
+    statusState: {...real.statusState},
+    abilityState: {...real.abilityState},
+    itemState: {...real.itemState},
+    speciesState: {...real.speciesState},
+    volatiles: Object.fromEntries(Object.entries(real.volatiles).map(([id, state]) => [id, {...state}])),
+  };
+  return new Proxy(real, {get: (t, k, r) => (k in hidden ? hidden[k] : Reflect.get(t, k, r))});
 }
 
 // Built on a battle of its own, so making one never touches the real battle (the constructor can draw from its PRNG).
