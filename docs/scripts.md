@@ -17,7 +17,7 @@ Run with `pnpm <script>`. CI runs `typecheck`, `daily:check`, `session:check`, `
 | Command | What it does |
 | --- | --- |
 | `pnpm daily:check` | Unit checks for dates, puzzle numbers, the save format, the daily lock, stats, share text and export/import (runs in a time zone with daylight saving time) |
-| `pnpm session:check` | Plays battles through `BattleSession` with a random player, checking invariants (including that the opponent's shown types match the real ones and its tooltip's Speed and ability estimates contain the real values), checking what the AI has seen of the player's team in a scripted Zoroark and Ditto battle, and resuming each one from a random save point. Uses the puzzles in `public/puzzles/`, with every fourth battle on freshly generated practice teams. Without that folder (as in CI) every battle uses practice teams. Takes `--n 300` and `--print` |
+| `pnpm session:check` | Plays battles through `BattleSession` with a random player, checking invariants (including that the opponent's shown types match the real ones and its tooltip's Speed and ability estimates contain the real values), checking what the AI has seen of the player's team in scripted Zoroark and Ditto battles, and resuming each one from a random save point. Uses the puzzles in `public/puzzles/`, with every fourth battle on freshly generated practice teams. Without that folder (as in CI) every battle uses practice teams. Takes `--n 300` and `--print` |
 | `pnpm worker:check` | Checks the Worker. Discord endpoint, with a throwaway key pair: signed pings and commands are answered, bad signatures get 401. Puzzles: days that have begun somewhere on Earth are served, later days get 404. Events: valid ones are written in schema order, and bad or cross-site ones are rejected. Other paths go to the site |
 
 ## Game counts
@@ -42,7 +42,7 @@ Run with `pnpm <script>`. CI runs `typecheck`, `daily:check`, `session:check`, `
 | Command | What it does |
 | --- | --- |
 | `pnpm sprites:fetch` | Downloads any missing sprites for species Gen 9 Random Battle can roll into `public/sprites/gen5/` and rewrites the index (`--dry-run` lists them) |
-| `pnpm sets:gen` | Rewrites `src/data/randbats-sets.json`: every Gen 9 Random Battle set, sampled from the generator with how often each comes up, which the AI uses to guess what it hasn't seen of the player's Pokémon. Rerun after upgrading `@pkmn/randoms` |
+| `pnpm sets:gen` | Rewrites `src/data/randbats-sets.json`: every Gen 9 Random Battle set, sampled from the generator with how often each comes up, plus each species' movepool, which the AI uses to guess what it hasn't seen of the player's Pokémon. Rerun after upgrading `@pkmn/randoms` |
 | `pnpm hints:gen` | Rewrites `src/data/randbats-hints.json`: the species whose Random Battle sets can have the 0-Speed spread of Trick Room and Gyro Ball sets, for the opponent tooltip's Speed. Rerun after upgrading `@pkmn/randoms` |
 | `pnpm icons:gen` | Renders the logo and link preview from `brand/mark.svg` and `brand/og.svg` into the favicon, Apple touch icon, home-screen icons and `app/opengraph-image.png` |
 | `pnpm notices:gen` | Rewrites `public/third-party-licenses.txt`, the license notices for third-party code that ships to the browser (linked from `/credits`). Rerun after upgrading or adding a package the browser uses. To see what ships, build once with `productionBrowserSourceMaps: true` in `next.config.ts` and list the `node_modules` paths in the `.map` files' `sources` |

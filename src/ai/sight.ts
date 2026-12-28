@@ -4,7 +4,7 @@ import {Protocol} from '@pkmn/protocol';
 import {gens} from '@/engine/gens';
 import {IllusionAwareReader} from '@/engine/illusion';
 import {FORMAT} from '@/engine/puzzle';
-import {likelySet, type Seen} from './sets';
+import {canHave, likelySet, type Seen} from './sets';
 
 /** One side's view of the battle: its own channel of the log, the same as a Showdown player gets. */
 export class Sight {
@@ -33,7 +33,8 @@ export class Sight {
     const real = this.side.foe.active[0];
     const view = this.client[this.side.foe.id as 'p1' | 'p2'].active[0];
     if (!real?.hp || !view) return null;
-    return {mon: real.transformed ? transformed(real, view) : guess(real, view), sleepAttempts: view.statusState.sleepTurns};
+    const mon = real.transformed ? transformed(real, view) : guess(real, view, this.reader.movesSinceSwitchIn(view));
+    return {mon, sleepAttempts: view.statusState.sleepTurns};
   }
 }
 
@@ -44,10 +45,13 @@ export interface SeenFoe {
   sleepAttempts: number;
 }
 
-function seen(view: ClientPokemon): Seen {
+// A move its species can't have came from a disguised Zoroark. It counts only if shown since this switch-in,
+// while that Zoroark may still be the one in.
+function seen(view: ClientPokemon, recent?: Set<string>): Seen {
   const originalItem = view.item && ['', 'found', 'frisked'].includes(view.itemEffect) ? view.item : view.lastItem || undefined;
+  const own = (id: string) => !recent || recent.has(id) || canHave(view.speciesForme, id);
   return {
-    moves: view.moveSlots.filter(s => !s.virtual && s.id !== 'struggle').map(s => s.id),
+    moves: view.moveSlots.filter(s => !s.virtual && s.id !== 'struggle' && own(s.id)).map(s => s.id),
     ability: view.baseAbility || view.ability || undefined,
     item: originalItem,
     teraType: view.terastallized || undefined,
@@ -88,8 +92,8 @@ function scratchSide() {
   return scratch;
 }
 
-function build(species: string, view: ClientPokemon, real: Pokemon) {
-  const s = seen(view);
+function build(species: string, view: ClientPokemon, real: Pokemon, recent: Set<string>) {
+  const s = seen(view, recent);
   const likely = likelySet(species, s);
   const set = {
     name: real.name,
@@ -107,12 +111,12 @@ function build(species: string, view: ClientPokemon, real: Pokemon) {
 }
 
 // The guess supplies everything hidden (moves, item, ability, stats); everything else is what shows on the field.
-function guess(real: Pokemon, view: ClientPokemon): Pokemon {
+function guess(real: Pokemon, view: ClientPokemon, recent: Set<string>): Pokemon {
   let mon: Pokemon;
   try {
-    mon = build(view.speciesForme, view, real);
+    mon = build(view.speciesForme, view, real, recent);
   } catch {
-    mon = build(view.baseSpeciesForme, view, real);
+    mon = build(view.baseSpeciesForme, view, real, recent);
   }
   for (const slot of mon.moveSlots) {
     const used = view.moveSlots.find(s => s.id === slot.id)?.ppUsed;

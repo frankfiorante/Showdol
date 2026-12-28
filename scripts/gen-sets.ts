@@ -5,6 +5,10 @@ import {TeamGenerators} from '@pkmn/randoms';
 import {FORMAT} from '@/engine/puzzle';
 import type {KnownSets, KnownSpecies} from '@/ai/sets';
 
+interface RoleSets {
+  sets: {movepool: string[]}[];
+}
+
 interface GeneratedSet {
   role: string;
   moves: string[];
@@ -14,7 +18,7 @@ interface GeneratedSet {
   evs: Record<string, number>;
 }
 const generator = TeamGenerators.getTeamGenerator(FORMAT, 'sodium,00000000000000000000000000000001' as PRNGSeed) as unknown as {
-  randomSets: Record<string, unknown>;
+  randomSets: Record<string, RoleSets>;
   randomSet(species: string, teamDetails: object, isLead: boolean, isDoubles: boolean): GeneratedSet;
 };
 
@@ -38,7 +42,8 @@ for (const id of Object.keys(generator.randomSets).sort()) {
     const [role, moves, ability, item, evs] = key.split('|');
     return [n, role, moves, ability, item, ...(evs ? [evs] : [])] as KnownSpecies['sets'][number];
   });
-  out[id] = {tera, sets};
+  const movepool = [...new Set(generator.randomSets[id].sets.flatMap(s => s.movepool.map(toID)))].sort().join(' ');
+  out[id] = {tera, sets, movepool};
 }
 
 const file = join(import.meta.dirname, '..', 'src', 'data', 'randbats-sets.json');

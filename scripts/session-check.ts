@@ -187,6 +187,36 @@ function checkDisguises() {
 }
 checkDisguises();
 
+// A move Pikachu can't have, shown by a Zoroark posing as it, stays in the AI's picture only while that Zoroark may be in.
+function checkImpossibleMoves() {
+  const player = Teams.pack([
+    setOf('Zoroark', 'Illusion', 'Expert Belt', ['Dark Pulse', 'Flamethrower', 'Nasty Plot', 'Sludge Bomb']),
+    setOf('Corviknight', 'Pressure', 'Leftovers', ['Brave Bird', 'Body Press', 'Roost', 'Defog']),
+    setOf('Pikachu', 'Lightning Rod', 'Light Ball', ['Volt Tackle', 'Surf', 'Knock Off', 'Play Rough']),
+  ] as never);
+  const ai = Teams.pack(['Blissey', 'Chansey', 'Slowbro', 'Toxapex'].map(sp => setOf(sp, 'Natural Cure', 'Heavy-Duty Boots', ['Calm Mind', 'Soft-Boiled', 'Protect', 'Wish'])) as never);
+  const s = new BattleSession({
+    playerTeam: player, aiTeam: ai, battleSeed: 'sodium,33333333333333333333333333333333', aiSeed: 'sodium,44444444444444444444444444444444',
+    opponent: scripted([]),
+  });
+  const pictured = () => {
+    const sight = new Sight(s.sim.sides[1]);
+    sight.catchUp();
+    return sight.foeActive()?.mon.moveSlots.map(m => m.id as string) ?? [];
+  };
+  const expect = (ok: boolean, what: string) => ok || fail(`impossible moves: ${what}`);
+  s.start();
+  s.choose('move 1');
+  expect(pictured().includes('darkpulse'), 'the AI expects Dark Pulse from the "Pikachu" that just used it');
+  s.choose('switch 2');
+  s.choose('switch 3');
+  for (let i = 1; i <= 4; i++) s.choose(`move ${i}`);
+  const real = pictured();
+  expect(!real.includes('darkpulse') && real.length === 4, `the real Pikachu is pictured with its own 4 moves, not ${real}`);
+  console.log("moves a disguised Zoroark showed leave the AI's picture once it has switched out");
+}
+checkImpossibleMoves();
+
 let wins = 0, forfeits = 0, rejected = 0, turns = 0, hintChecks = 0, practice = 0;
 const t0 = performance.now();
 for (let i = 0; i < n; i++) {

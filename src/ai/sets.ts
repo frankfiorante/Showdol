@@ -8,6 +8,8 @@ export interface KnownSpecies {
   tera: Record<string, Record<string, number>>;
   /** [times generated, role, move ids, ability id, item id, EVs that aren't 85 (e.g. "hp81 atk0")], commonest first. */
   sets: [number, string, string, string, string, string?][];
+  /** Every move any of its roles can have. */
+  movepool: string;
 }
 export type KnownSets = Record<string, KnownSpecies>;
 
@@ -38,6 +40,12 @@ function spread(changes = '') {
   // The generator zeroes Attack and Speed IVs along with their EVs.
   const ivs = Object.fromEntries(STATS.map(s => [s, (s === 'atk' || s === 'spe') && evs[s] === 0 ? 0 : 31]));
   return {evs, ivs};
+}
+
+/** Whether any of the species' Random Battle roles can have the move. Yes for a species not in the table. */
+export function canHave(species: string, move: string) {
+  const data = lookupBySpecies(known, species);
+  return !data || data.movepool.split(' ').includes(move);
 }
 
 /** Every reveal that doesn't fit a set rules it out, unless nothing fits: then the closest set wins. */

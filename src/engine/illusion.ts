@@ -39,6 +39,12 @@ export class IllusionAwareReader {
     this.client.add(args as never, kwArgs as never);
   }
 
+  /** Ids of the moves it has revealed since it last switched in. */
+  movesSinceSwitchIn(p: ClientPokemon): Set<string> {
+    const earlier = new Set(this.before.get(p)?.moveSlots.map(s => s.id));
+    return new Set(p.moveSlots.filter(s => !earlier.has(s.id)).map(s => s.id));
+  }
+
   private unmask(disguise: ClientPokemon, real: ClientPokemon) {
     const was = this.before.get(disguise) ?? {...keep(disguise), item: '', itemEffect: '', lastItem: '', lastItemEffect: '', hp: disguise.maxhp, status: undefined, moveSlots: []};
     for (const slot of disguise.moveSlots) {
