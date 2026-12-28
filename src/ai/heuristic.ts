@@ -116,9 +116,13 @@ function asSeen(p: Pokemon): Pokemon {
   const visible: Record<string | symbol, unknown> = {
     hp: Math.max(1, Math.round((p.hp / p.maxhp) * shown.maxhp)),
     status: p.status,
-    statusState: p.statusState,
+    // Copies, as the sim stores each handler's holder in its state, and that must not be left pointing at this proxy.
+    statusState: {...p.statusState},
+    abilityState: {...shown.abilityState},
+    itemState: {...shown.itemState},
+    speciesState: {...shown.speciesState},
     boosts: p.boosts,
-    volatiles: p.volatiles,
+    volatiles: Object.fromEntries(Object.entries(p.volatiles).map(([id, state]) => [id, {...state}])),
     isActive: true,
     activeTurns: p.activeTurns,
     lastMove: p.lastMove,
