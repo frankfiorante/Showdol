@@ -52,6 +52,7 @@ function seen(view: ClientPokemon): Seen {
     ability: view.baseAbility || view.ability || undefined,
     item: originalItem,
     teraType: view.terastallized || undefined,
+    lead: view.side.team[0] === view,
   };
 }
 

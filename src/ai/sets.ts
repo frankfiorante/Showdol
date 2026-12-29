@@ -6,8 +6,11 @@ import {lookupBySpecies} from '@/engine/hints';
 export interface KnownSpecies {
   /** Each role's Tera types, by how often the generator picked them. */
   tera: Record<string, Record<string, number>>;
-  /** [times generated, role, move ids, ability id, item id, EVs that aren't 85 (e.g. "hp81 atk0")], commonest first. */
-  sets: [number, string, string, string, string, string?][];
+  /**
+   * [times generated, times generated as a lead, role, move ids, ability id, item id, EVs that aren't 85 (e.g. "hp81 atk0")],
+   * commonest first. Each count is out of the same number of samples; a species that never leads has no lead counts.
+   */
+  sets: [number, number, string, string, string, string, string?][];
   /** Every move any of its roles can have. */
   movepool: string;
 }
@@ -21,6 +24,8 @@ export interface Seen {
   /** The item it started with, once that's known. */
   item?: string;
   teraType?: string;
+  /** Whether it was its side's lead. */
+  lead?: boolean;
 }
 
 export interface LikelySet {
@@ -52,19 +57,21 @@ export function canHave(species: string, move: string) {
 export function likelySet(species: string, seen: Seen): LikelySet | undefined {
   const data = lookupBySpecies(known, species);
   if (!data?.sets.length) return undefined;
+  const asLead = !!seen.lead && data.sets.some(([, lead]) => lead > 0);
   let best = data.sets[0];
   let bestScore = -Infinity;
   for (const set of data.sets) {
-    const [n, role, moves, ability, item] = set;
+    const [n, lead, role, moves, ability, item] = set;
+    const times = asLead ? lead : n;
     const pool = moves.split(' ');
     const teras = data.tera[role] ?? {};
     const teraShare = seen.teraType ? (teras[seen.teraType] ?? 0) / Object.values(teras).reduce((a, b) => a + b, 0) : 1;
     const misses = seen.moves.filter(m => !pool.includes(m)).length + Number(!!seen.ability && seen.ability !== ability) +
-      Number(seen.item !== undefined && seen.item !== item) + Number(!teraShare);
-    const score = -misses * 1e6 + Math.log(n * (teraShare || 1));
+      Number(seen.item !== undefined && seen.item !== item) + Number(!teraShare) + Number(!times);
+    const score = -misses * 1e6 + Math.log((times || 1) * (teraShare || 1));
     if (score > bestScore) [best, bestScore] = [set, score];
   }
-  const [, role, moves, ability, item, evs] = best;
+  const [, , role, moves, ability, item, evs] = best;
   const teras = Object.entries(data.tera[role] ?? {}).sort(([, a], [, b]) => b - a);
   const unseen = moves.split(' ').filter(m => !seen.moves.includes(m));
   return {
