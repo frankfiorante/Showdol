@@ -611,6 +611,40 @@ function checkSleepThroughDisguise() {
 }
 checkSleepThroughDisguise();
 
+// A Pikachu that Terastallized can't come back in without its Tera, so a Zoroark posing as it gives itself away.
+function checkPosingAsTerastallized() {
+  const expect = (ok: boolean, what: string) => ok || fail(`posing as a Terastallized Pokémon: ${what}`);
+  const pikachu = setOf('Pikachu', 'Lightning Rod', 'Light Ball', ['Volt Tackle', 'Surf', 'Knock Off', 'Play Rough']);
+  const zoroark = setOf('Zoroark', 'Illusion', 'Life Orb', ['Nasty Plot', 'Dark Pulse', 'Flamethrower', 'Sludge Bomb']);
+  const corviknight = setOf('Corviknight', 'Pressure', 'Leftovers', ['Brave Bird', 'Body Press', 'Roost', 'Defog']);
+  for (const [how, team, switches] of [
+    ['from the bench', [pikachu, zoroark, corviknight], ['switch 3', 'switch 2']],
+    ['as it replaces it', [pikachu, corviknight, zoroark], ['switch 3']],
+  ] as const) {
+    const s = new BattleSession({
+      playerTeam: Teams.pack(team as never),
+      aiTeam: Teams.pack([setOf('Blissey', 'Natural Cure', 'Heavy-Duty Boots', ['Soft-Boiled', 'Protect', 'Wish', 'Calm Mind'])] as never),
+      battleSeed: 'sodium,55555555555555555555555555555555', aiSeed: 'sodium,66666666666666666666666666666666',
+      opponent: scripted(Array(10).fill('move 4')),
+    });
+    s.start();
+    let v = s.choose('move 2 terastallize').view;
+    for (const choice of switches) v = s.choose(choice).view;
+    expect(v.me.team.find(p => p.name === 'Zoroark')!.disguise === 'Pikachu', `Zoroark comes in disguised as the Terastallized Pikachu, ${how}`);
+    expect(aiReader(s).named('Pikachu').length === 1, `the AI sees one Pikachu, not a second one the client took the disguise for, ${how}`);
+    const sight = new Sight(s.sim.sides[1]);
+    sight.catchUp();
+    const species = sight.foeActive()!.mon.species.name;
+    expect(species === 'Zoroark', `the un-Terastallized "Pikachu" that came in ${how} is pictured as the Zoroark it is, not ${species}`);
+    s.choose('switch 3');
+    const real = aiReader(s).named('Pikachu');
+    expect(real.length === 1 && real[0].terastallized === 'Dark' && real[0].moveSlots.some(m => m.id === 'surf'),
+      `the real Pikachu keeps its Tera and the Surf it showed once a Zoroark posed as it ${how}`);
+  }
+  console.log('a Zoroark posing as a Terastallized Pokémon gives itself away');
+}
+checkPosingAsTerastallized();
+
 // A Zoroark can pose as the lead from the bench, or as the lead it replaces, which the client can't match to it.
 function checkLeadAfterDisguise() {
   const expect = (ok: boolean, what: string) => ok || fail(`lead after a disguise: ${what}`);

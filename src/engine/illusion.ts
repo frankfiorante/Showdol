@@ -57,6 +57,8 @@ export class IllusionAwareReader {
   private swappers = new Set<ClientPokemon>();
   /** The PP each active Pokémon has spent on each move since it came in, which a restore like Lunar Dance doesn't undo. */
   private readonly spent = new Map<ClientPokemon, Record<string, number>>();
+  /** Active Pokémon that came in without the Tera they're known to have, which only a Zoroark posing as one does. */
+  private readonly teraMissing = new Set<ClientPokemon>();
 
   constructor(readonly client: ClientBattle, private readonly onlyIllusionCouldShow: (species: string, move: string) => boolean = () => false) {}
 
@@ -94,14 +96,21 @@ export class IllusionAwareReader {
       }
       this.leadStillIn.delete(side);
       const kept = new Map(side.team.map(p => [p, keep(p)]));
-      this.client.add(args as never, kwArgs as never);
+      // Illusion shows the disguise's details with the Zoroark's own Tera, which the client can't match to a disguise
+      // that Terastallized, so it would add a second one; it's matched to the known one, and its Tera put right after.
+      const tera = /, tera:([a-z]+)/i.exec(args[2] ?? '')?.[1];
+      const lookalike = this.teraLookalike(side, ident, args[2] ?? '');
+      this.client.add((lookalike ? [cmd, ident, lookalike.details, ...args.slice(3)] : args) as never, kwArgs as never);
       const entered = side.active[0];
+      if (entered && lookalike) entered.terastallized = tera as ClientPokemon['terastallized'];
       // The client can't match a Zoroark posing as the Pokémon it replaces to that one, which is still in then, so it
       // takes it for a new one and drops the real one: the new one takes over what the real one had shown.
       const dropped = left && entered && left !== entered && !side.team.includes(left) ? left : undefined;
       if (entered && dropped) this.adopt(entered, dropped, kept.get(dropped)!);
       if (entered) this.before.set(entered, kept.get(dropped ?? entered) ?? null);
       if (entered) this.spent.set(entered, {});
+      if (entered && lookalike) this.teraMissing.add(entered);
+      else if (entered) this.teraMissing.delete(entered);
       if (entered && !this.leads.has(side)) {
         this.leads.set(side, entered);
         this.leadStillIn.add(side);
@@ -178,15 +187,22 @@ export class IllusionAwareReader {
     };
   }
 
-  /** Whether p's stint so far showed a move only a Zoroark posing as it could have. */
+  /** Whether p's stint so far showed what only a Zoroark posing as it could: a move, or coming in without its Tera. */
   disguiseGivenAway(p: ClientPokemon) {
-    return this.zoroarkMayBeHidden(p) && this.stint(p).shown.some(move => this.onlyIllusionCouldShow(p.speciesForme, move));
+    return this.zoroarkMayBeHidden(p) &&
+      (this.teraMissing.has(p) || this.stint(p).shown.some(move => this.onlyIllusionCouldShow(p.speciesForme, move)));
   }
 
   /** The one Pokémon with Illusion already seen on p's side and still standing, which must be what posed as p. */
   knownIllusion(p: ClientPokemon) {
     const standing = p.side.team.filter(q => q !== p && !q.fainted && hasIllusion(q));
     return standing.length === 1 ? standing[0] : undefined;
+  }
+
+  /** The Terastallized team member a switch-in matches in all but its Tera. */
+  private teraLookalike(side: ClientSide, ident: string, details: string) {
+    const searchid = `${ident.replace(/^(p[12])[a-z]:/, '$1:')}|${details}`;
+    return side.team.find(q => q.terastallized && !q.fainted && q.searchid !== searchid && withoutTera(q.searchid) === withoutTera(searchid));
   }
 
   private unseen(arg: unknown) {
