@@ -33,6 +33,8 @@ export class IllusionAwareReader {
   private readonly before = new Map<ClientPokemon, Kept | null>();
   /** Each side's lead, or null once it's known to have been a disguise whose Zoroark hasn't been seen. */
   private readonly leads = new Map<ClientSide, ClientPokemon | null>();
+  /** Sides whose lead hasn't switched out yet, so a disguise undone now was the lead's. */
+  private readonly leadStillIn = new Set<ClientSide>();
 
   constructor(readonly client: ClientBattle, private readonly onlyIllusionCouldShow: (species: string, move: string) => boolean = () => false) {}
 
@@ -45,11 +47,15 @@ export class IllusionAwareReader {
     if (side && (cmd === 'switch' || cmd === 'drag')) {
       const left = side.active[0];
       if (left && this.stintWasDisguise(left)) this.undoStint(left);
+      this.leadStillIn.delete(side);
       const kept = new Map(side.team.map(p => [p, keep(p)]));
       this.client.add(args as never, kwArgs as never);
       const entered = side.active[0];
       if (entered) this.before.set(entered, kept.get(entered) ?? null);
-      if (entered && !this.leads.has(side)) this.leads.set(side, entered);
+      if (entered && !this.leads.has(side)) {
+        this.leads.set(side, entered);
+        this.leadStillIn.add(side);
+      }
       return;
     }
     if (side && cmd === 'replace') {
@@ -113,7 +119,7 @@ export class IllusionAwareReader {
 
   private undoStint(p: ClientPokemon) {
     Object.assign(p, this.before.get(p) ?? blank(p));
-    if (this.leads.get(p.side) === p) this.leads.set(p.side, null);
+    if (this.leadStillIn.has(p.side)) this.leads.set(p.side, null);
   }
 
   private unmask(disguise: ClientPokemon, real: ClientPokemon) {
@@ -127,6 +133,6 @@ export class IllusionAwareReader {
     if (disguise.item !== was.item && !real.item) [real.item, real.itemEffect] = [disguise.item, disguise.itemEffect];
     if (disguise.lastItem !== was.lastItem) [real.lastItem, real.lastItemEffect] = [disguise.lastItem, disguise.lastItemEffect];
     Object.assign(disguise, was);
-    if (this.leads.get(disguise.side) === disguise) this.leads.set(disguise.side, real);
+    if (this.leadStillIn.has(disguise.side)) this.leads.set(disguise.side, real);
   }
 }

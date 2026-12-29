@@ -427,6 +427,37 @@ function checkEndedDisable() {
 }
 checkEndedDisable();
 
+// A Zoroark can pose as the lead from the bench, or as the lead it replaces, which the client can't match to it.
+function checkLeadAfterDisguise() {
+  const expect = (ok: boolean, what: string) => ok || fail(`lead after a disguise: ${what}`);
+  const pikachu = setOf('Pikachu', 'Lightning Rod', 'Light Ball', ['Volt Tackle', 'Surf', 'Knock Off', 'Play Rough']);
+  const corviknight = setOf('Corviknight', 'Pressure', 'Leftovers', ['Brave Bird', 'Body Press', 'Roost', 'Defog']);
+  const zoroark = setOf('Zoroark', 'Illusion', 'Life Orb', ['Nasty Plot', 'Dark Pulse', 'Flamethrower', 'Sludge Bomb']);
+  const ai = Teams.pack(['Blissey', 'Chansey'].map(sp => setOf(sp, 'Natural Cure', 'Heavy-Duty Boots', ['Seismic Toss', 'Soft-Boiled', 'Protect', 'Wish'])) as never);
+  for (const [how, team, switches] of [
+    ['from the bench', [pikachu, zoroark, corviknight], ['switch 3', 'switch 2']],
+  ] as const) {
+    const s = new BattleSession({
+      playerTeam: Teams.pack(team as never), aiTeam: ai,
+      battleSeed: 'sodium,99999999999999999999999999999999', aiSeed: 'sodium,aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      opponent: scripted([...Array(switches.length + 1).fill('move 2'), 'move 1']),
+    });
+    s.start();
+    let v = s.choose('move 2').view;
+    for (const choice of switches) v = s.choose(choice).view;
+    expect(v.me.team.find(p => p.name === 'Zoroark')!.disguise === 'Pikachu', `Zoroark comes in disguised as the Pikachu that led, ${how}`);
+    v = s.choose('move 1').view;
+    expect(!v.me.team.find(p => p.name === 'Zoroark')!.disguise, `a hit breaks its Illusion, ${how}`);
+    const reader = aiReader(s);
+    expect(reader.isLead('Pikachu') && !reader.isLead('Zoroark'), `a Zoroark unmasked after posing as the lead ${how} leaves the lead as it was`);
+    const real = reader.named('Pikachu');
+    expect(real.length === 1 && real[0].moveSlots.some(m => m.id === 'surf') && !real[0].moveSlots.some(m => m.id === 'nastyplot'),
+      `the real Pikachu keeps the Surf it showed, without what the Zoroark that posed as it ${how} did`);
+  }
+  console.log('a Zoroark unmasked after posing as the lead leaves the lead and what it showed as they were');
+}
+checkLeadAfterDisguise();
+
 let wins = 0, forfeits = 0, rejected = 0, turns = 0, hintChecks = 0, practice = 0;
 const t0 = performance.now();
 for (let i = 0; i < n; i++) {
