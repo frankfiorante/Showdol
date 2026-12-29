@@ -201,8 +201,10 @@ export class IllusionAwareReader {
   }
 
   private adopt(into: ClientPokemon, from: ClientPokemon, was: Kept) {
-    const {moveSlots, item, itemEffect, lastItem, lastItemEffect} = was;
-    Object.assign(into, {moveSlots: moveSlots.map(s => ({...s})), item, itemEffect, lastItem, lastItemEffect});
+    const {moveSlots, item, itemEffect, lastItem, lastItemEffect, statusState, terastallized} = was;
+    Object.assign(into, {
+      moveSlots: moveSlots.map(s => ({...s})), item, itemEffect, lastItem, lastItemEffect, statusState: {...statusState}, terastallized,
+    });
     [into.ability, into.baseAbility] = [from.ability, from.baseAbility];
     if (this.leads.get(from.side) === from) this.leads.set(from.side, into);
   }

@@ -578,6 +578,39 @@ function checkSuppressedChoiceLock() {
 }
 checkSuppressedChoiceLock();
 
+// A sleeping Pikachu switches out to a Zoroark posing as it, which the client takes for a new Pikachu, and back.
+function checkSleepThroughDisguise() {
+  const expect = (ok: boolean, what: string) => ok || fail(`sleep through a disguise: ${what}`);
+  const s = new BattleSession({
+    playerTeam: Teams.pack([
+      setOf('Pikachu', 'Lightning Rod', 'Light Ball', ['Volt Tackle', 'Surf', 'Knock Off', 'Play Rough']),
+      setOf('Corviknight', 'Pressure', 'Leftovers', ['Brave Bird', 'Body Press', 'Roost', 'Defog']),
+      setOf('Zoroark', 'Illusion', 'Life Orb', ['Nasty Plot', 'Dark Pulse', 'Flamethrower', 'Sludge Bomb']),
+    ] as never),
+    aiTeam: Teams.pack([setOf('Blissey', 'Natural Cure', 'Heavy-Duty Boots', ['Spore', 'Soft-Boiled', 'Protect', 'Calm Mind'])] as never),
+    battleSeed: 'sodium,55555555555555555555555555555555', aiSeed: 'sodium,66666666666666666666666666666666',
+    opponent: scripted(['move 1', ...Array(10).fill('move 4')]),
+  });
+  const attempts = () => {
+    const sight = new Sight(s.sim.sides[1]);
+    sight.catchUp();
+    return sight.foeActive()!.sleepAttempts;
+  };
+  const pikachu = s.sim.sides[0].pokemon.find(p => p.name === 'Pikachu')!;
+  s.start();
+  s.choose('move 2');
+  s.choose('move 2');
+  const before = attempts();
+  expect(pikachu.status === 'slp' && before > 0, `Pikachu has tried to move asleep (${pikachu.status}, ${before})`);
+  let v = s.choose('switch 3').view;
+  expect(v.me.team.find(p => p.name === 'Zoroark')!.disguise === 'Pikachu', 'Zoroark comes in disguised as the Pikachu it replaces');
+  v = s.choose('switch 3').view;
+  expect(v.me.active?.name === 'Pikachu' && pikachu.status === 'slp', 'the real Pikachu comes back still asleep');
+  expect(attempts() === before, `the AI still counts the ${before} turns it tried to move asleep, not ${attempts()}`);
+  console.log("a Pokémon a Zoroark posed as while replacing it keeps its sleep count");
+}
+checkSleepThroughDisguise();
+
 // A Zoroark can pose as the lead from the bench, or as the lead it replaces, which the client can't match to it.
 function checkLeadAfterDisguise() {
   const expect = (ok: boolean, what: string) => ok || fail(`lead after a disguise: ${what}`);
