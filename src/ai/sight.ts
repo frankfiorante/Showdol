@@ -11,6 +11,7 @@ export class Sight {
   private readonly client: ClientBattle;
   private readonly reader: IllusionAwareReader;
   private cursor = 0;
+  private foeItemGoneThisStint = false;
 
   constructor(private readonly side: Side) {
     this.client = new ClientBattle(gens, side.id as never, clientSets(side.id as 'p1' | 'p2', side.team) as never);
@@ -24,8 +25,15 @@ export class Sight {
     const channel = (this.side.n + 1) as 1 | 2;
     for (const line of extractChannelMessages(fresh.join('\n'), [channel])[channel]) {
       const {args, kwArgs} = Protocol.parseBattleLine(line);
+      this.noteFoeItem(args);
       this.reader.add(args as string[], kwArgs as Record<string, unknown>);
     }
+  }
+
+  private noteFoeItem([kind, ident]: readonly unknown[]) {
+    if (typeof ident !== 'string' || !ident.startsWith(this.side.foe.id)) return;
+    if (kind === 'switch' || kind === 'drag') this.foeItemGoneThisStint = false;
+    if (kind === '-enditem') this.foeItemGoneThisStint = true;
   }
 
   /** The foe's active Pokémon as this side can judge it, or null if there isn't one. */
@@ -34,7 +42,7 @@ export class Sight {
     const view = this.client[this.side.foe.id as 'p1' | 'p2'].active[0];
     if (!real?.hp || !view) return null;
     const shown = seen(view, this.reader.isLead(view));
-    const mon = real.transformed ? transformed(real, view, shown) : guess(real, view, shown);
+    const mon = real.transformed ? transformed(real, view, shown) : guess(real, view, shown, this.foeItemGoneThisStint);
     return {mon, sleepAttempts: view.statusState.sleepTurns};
   }
 }
@@ -147,7 +155,7 @@ function build(species: string, view: ClientPokemon, real: Pokemon, s: Seen) {
 }
 
 // The guess supplies everything hidden (moves, item, ability, stats); everything else is what shows on the field.
-function guess(real: Pokemon, view: ClientPokemon, shown: Seen): Pokemon {
+function guess(real: Pokemon, view: ClientPokemon, shown: Seen, itemGoneThisStint: boolean): Pokemon {
   let mon: Pokemon;
   try {
     mon = build(view.speciesForme, view, real, shown);
@@ -170,7 +178,11 @@ function guess(real: Pokemon, view: ClientPokemon, shown: Seen): Pokemon {
     // A copy, as the sim stores each handler's holder in its state, and that must not be left pointing at this proxy.
     statusState: {...real.statusState},
     boosts: real.boosts,
-    volatiles: shownVolatiles(real, known),
+    volatiles: {
+      // Unburden works silently, so a player who expects it on a Pokémon that just lost its item assumes it's working.
+      ...(!known.ability && itemGoneThisStint && mon.ability === 'unburden' && {unburden: {id: 'unburden', target: mon}}),
+      ...shownVolatiles(real, known),
+    },
     isActive: real.isActive,
     activeTurns: real.activeTurns,
     lastMove: real.lastMove,
