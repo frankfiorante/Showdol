@@ -291,6 +291,17 @@ function checkStintEnds() {
   s.choose('move 1');
   v = s.choose('switch 2').view;
   expect(!!mon(v, 'Corviknight').seenByFoe?.moves.includes('Iron Head'), "a move outside both its movepool and Zoroark's stays seen");
+
+  for (const [how, aiMoves] of [['its Illusion breaks', ['Seismic Toss', ...harmless.slice(0, 3)]], ['it switches out', harmless]] as const) {
+    s = battle(team(corviknight), foes([...aiMoves]));
+    s.start();
+    s.choose('move 1 terastallize');
+    s.choose('switch 2');
+    expect(!aiReader(s).named('Pikachu').some(p => p.terastallized), `once ${how}, a Zoroark that Terastallized in disguise leaves its disguise untouched`);
+    s.choose('switch 3');
+    v = s.choose('move 1').view;
+    expect(aiReader(s).named('Pikachu').length === 1 && !!mon(v, 'Pikachu').seenByFoe?.moves.includes('Volt Tackle'), `once ${how}, the AI then sees one Pikachu, with its own moves`);
+  }
   console.log("a disguised Zoroark's stint is undone however it ends, and only then");
 }
 checkStintEnds();

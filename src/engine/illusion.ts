@@ -1,15 +1,22 @@
 import type {Battle as ClientBattle, Pokemon as ClientPokemon, Side as ClientSide} from '@pkmn/client';
 
-type Kept = Pick<ClientPokemon, 'item' | 'itemEffect' | 'lastItem' | 'lastItemEffect' | 'hp' | 'status' | 'statusState' | 'moveSlots'>;
+type Kept = Pick<ClientPokemon,
+  'item' | 'itemEffect' | 'lastItem' | 'lastItemEffect' | 'hp' | 'status' | 'statusState' | 'moveSlots' | 'terastallized' | 'details' | 'searchid'>;
 
 const keep = (p: ClientPokemon): Kept => ({
   item: p.item, itemEffect: p.itemEffect, lastItem: p.lastItem, lastItemEffect: p.lastItemEffect, hp: p.hp, status: p.status,
   statusState: {...p.statusState}, moveSlots: p.moveSlots.map(s => ({...s})),
+  terastallized: p.terastallized, details: p.details, searchid: p.searchid,
 });
+
+// Terastallizing adds the type to the details the client matches switch-ins by, so a disguise left with it would
+// no longer match the real Pokémon when it comes in.
+const withoutTera = <T extends string>(details: T) => details.replace(/, tera:[a-z]+/i, '') as T;
 
 const blank = (p: ClientPokemon): Kept => ({
   ...keep(p), item: '', itemEffect: '', lastItem: '', lastItemEffect: '', hp: p.maxhp, status: undefined,
   statusState: {sleepTurns: 0, toxicTurns: 0}, moveSlots: [],
+  terastallized: undefined, details: withoutTera(p.details), searchid: withoutTera(p.searchid),
 });
 
 const used = (pp: ClientPokemon['moveSlots'][number]['ppUsed']) => (typeof pp === 'number' ? pp : pp[0]);
