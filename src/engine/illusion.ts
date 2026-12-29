@@ -35,6 +35,8 @@ const SWAPS = ['move: Trick', 'move: Switcheroo'];
 export interface Stint extends Pick<Kept, 'item' | 'itemEffect' | 'lastItem' | 'terastallized'> {
   /** Moves it has shown, used or not. */
   shown: string[];
+  /** Moves it has used. */
+  used: string[];
 }
 
 /**
@@ -133,12 +135,11 @@ export class IllusionAwareReader {
     const was = this.before.get(p);
     const earlier = was?.moveSlots ?? [];
     const moves = p.moveSlots.filter(slot => !slot.virtual && slot.id !== 'struggle');
+    const usedNow = (slot: ClientPokemon['moveSlots'][number]) => used(slot.ppUsed) > used(earlier.find(s => s.id === slot.id)?.ppUsed ?? 0);
     const fresh = <T>(now: T, then: T | undefined): T | '' => (was && now === then ? '' : now);
     return {
-      shown: moves.filter(slot => {
-        const old = earlier.find(s => s.id === slot.id);
-        return !old || used(slot.ppUsed) > used(old.ppUsed);
-      }).map(s => s.id),
+      shown: moves.filter(slot => !earlier.some(s => s.id === slot.id) || usedNow(slot)).map(s => s.id),
+      used: moves.filter(usedNow).map(s => s.id),
       item: fresh(p.item, was?.item),
       itemEffect: fresh(p.itemEffect, was?.itemEffect),
       lastItem: fresh(p.lastItem, was?.lastItem),

@@ -475,6 +475,29 @@ function checkTrickedItem() {
 }
 checkTrickedItem();
 
+// Entei's Random Battle sets all have a Choice item; this one has Expert Belt, which never shows.
+function checkGuessedChoiceLock() {
+  const expect = (ok: boolean, what: string) => ok || fail(`guessed Choice lock: ${what}`);
+  const s = new BattleSession({
+    playerTeam: Teams.pack([setOf('Entei', 'Inner Focus', 'Expert Belt', ['Flare Blitz', 'Extreme Speed', 'Sacred Fire', 'Stomping Tantrum'])] as never),
+    aiTeam: Teams.pack([setOf('Garganacl', 'Purifying Salt', 'Leftovers', ['Recover', 'Iron Defense', 'Wish', 'Calm Mind'])] as never),
+    battleSeed: 'sodium,99999999999999999999999999999999', aiSeed: 'sodium,aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    opponent: scripted([]),
+  });
+  const pictured = () => {
+    const sight = new Sight(s.sim.sides[1]);
+    sight.catchUp();
+    return sight.foeActive()!.mon;
+  };
+  s.start();
+  s.choose('move 1');
+  expect(pictured().moveSlots.every(m => !m.disabled === (m.id === 'flareblitz')), 'a foe whose likely set has a Choice item is expected to stay locked into its move');
+  s.choose('move 2');
+  expect(pictured().moveSlots.every(m => !m.disabled) && pictured().item !== 'choiceband', 'once it uses a second move, no Choice item is expected');
+  console.log('the AI expects a Choice lock from a Choice item it guesses, until a second move rules it out');
+}
+checkGuessedChoiceLock();
+
 let wins = 0, forfeits = 0, rejected = 0, turns = 0, hintChecks = 0, practice = 0;
 const t0 = performance.now();
 for (let i = 0; i < n; i++) {

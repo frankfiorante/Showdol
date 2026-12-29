@@ -36,7 +36,7 @@ export class Sight {
     const stint = this.reader.stint(view);
     const mon = real.transformed
       ? transformed(real, view, seen(view, this.reader.isLead(view)))
-      : guess(real, view, this.posing(view, stint) ?? asShown(view, this.reader.isLead(view)));
+      : guess(real, view, this.posing(view, stint) ?? asShown(view, this.reader.isLead(view)), stint.used);
     return {mon, sleepAttempts: view.statusState.sleepTurns};
   }
 
@@ -126,11 +126,15 @@ interface Known {
   ability: boolean;
 }
 
-/** Whether it shows a move as unusable, which it mustn't when the cause is an unrevealed item or ability. */
-function shownLock(real: Pokemon, known: Known) {
+/**
+ * Whether it shows a move as unusable, which it mustn't when the cause is an unrevealed item or ability. A lock a
+ * player would expect from the guessed item or ability, though, it shows.
+ */
+function shownLock(real: Pokemon, known: Known, guessedLock = '') {
   // Choice items, Assault Vest and Gorilla Tactics disable moves too, which would give away an unrevealed one.
   const hiddenCauses = new Set([known.item ? '' : real.getItem().name, known.ability ? '' : real.getAbility().name].filter(Boolean));
-  const pinned = real.volatiles.encore?.move ?? ((known.item && real.volatiles.choicelock?.move) || (known.ability && real.abilityState.choiceLock) || '');
+  const pinned = real.volatiles.encore?.move ??
+    ((known.item && real.volatiles.choicelock?.move) || (known.ability && real.abilityState.choiceLock) || guessedLock);
   const blocked = blockedByShownEffects(real);
   // The sim refreshes the slots' flags only at the start of a turn, so between turns (a Disable from this turn, or
   // one that ended in the residuals before a faint switch) the effect itself is what counts.
@@ -229,11 +233,18 @@ function buildFirst(look: Look, view: ClientPokemon, real: Pokemon) {
   }
 }
 
+// A player expects a Choice item they guess at to lock it into the one move it has used since coming in.
+function guessedChoiceLock(mon: Pokemon, look: Look, usedThisStint: string[]) {
+  const lockable = (look.held === undefined && mon.getItem().isChoice) || (!look.ability && mon.ability === 'gorillatactics');
+  return lockable && usedThisStint.length === 1 ? usedThisStint[0] : '';
+}
+
 // The guess supplies everything hidden (moves, item, ability, stats); everything else is what shows on the field.
-function guess(real: Pokemon, view: ClientPokemon, look: Look): Pokemon {
-  const mon = buildFirst(look, view, real);
+function guess(real: Pokemon, view: ClientPokemon, look: Look, usedThisStint: string[]): Pokemon {
+  const unlocked = usedThisStint.length > 1 && look.seen.item === undefined;
+  const mon = buildFirst(unlocked ? {...look, seen: {...look.seen, unlocked}} : look, view, real);
   const known = {item: look.held !== undefined && toID(look.held) === real.item, ability: toID(look.ability || look.seen.ability) === real.ability};
-  const locked = shownLock(real, known);
+  const locked = shownLock(real, known, guessedChoiceLock(mon, look, usedThisStint));
   for (const slot of mon.moveSlots) {
     const used = view.moveSlots.find(s => s.id === slot.id)?.ppUsed;
     slot.pp = Math.max(0, slot.maxpp - (Array.isArray(used) ? used[0] : used ?? 0));
