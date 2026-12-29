@@ -686,6 +686,38 @@ function checkKnownZoroarkTerastallized() {
 }
 checkKnownZoroarkTerastallized();
 
+// Sandstorm makes both Pikachu's Leftovers and the Leftovers of a Zoroark posing as it show.
+function checkSameItemAsDisguise() {
+  const expect = (ok: boolean, what: string) => ok || fail(`same item as the disguise: ${what}`);
+  const s = new BattleSession({
+    playerTeam: Teams.pack([
+      setOf('Pikachu', 'Lightning Rod', 'Leftovers', ['Volt Tackle', 'Surf', 'Knock Off', 'Play Rough']),
+      setOf('Zoroark', 'Illusion', 'Leftovers', ['Nasty Plot', 'Dark Pulse', 'Flamethrower', 'Sludge Bomb']),
+      setOf('Corviknight', 'Pressure', 'Leftovers', ['Brave Bird', 'Body Press', 'Roost', 'Defog']),
+    ] as never),
+    aiTeam: Teams.pack([setOf('Hippowdon', 'Sand Stream', 'Heavy-Duty Boots', ['Seismic Toss', 'Slack Off', 'Protect', 'Calm Mind'])] as never),
+    battleSeed: 'sodium,55555555555555555555555555555555', aiSeed: 'sodium,66666666666666666666666666666666',
+    opponent: scripted([...Array(4).fill('move 4'), 'move 1', ...Array(5).fill('move 4')]),
+  });
+  s.start();
+  s.choose('move 2');
+  expect(aiReader(s).named('Pikachu')[0].item === 'leftovers', "Pikachu's Leftovers shows");
+  s.choose('switch 3');
+  let v = s.choose('switch 2').view;
+  expect(v.me.team.find(p => p.name === 'Zoroark')!.disguise === 'Pikachu', 'Zoroark comes in disguised as Pikachu');
+  s.choose('move 2');
+  expect(s.sim.log.slice(-12).some(l => l.startsWith('|-heal|p1a: Pikachu') && l.includes('Leftovers')), "the Zoroark's Leftovers shows");
+  const sight = new Sight(s.sim.sides[1]);
+  sight.catchUp();
+  const mon = sight.foeActive()!.mon;
+  expect(mon.species.name === 'Zoroark' && mon.item === 'leftovers', `the Zoroark is pictured with the Leftovers it showed, not ${mon.item}`);
+  v = s.choose('move 1').view;
+  expect(!v.me.team.find(p => p.name === 'Zoroark')!.disguise, 'a hit breaks its Illusion');
+  expect(aiReader(s).named('Zoroark')[0].item === 'leftovers', 'and the Leftovers it showed in disguise is filed under it');
+  console.log("a Zoroark's item shows even when its disguise was known to hold the same");
+}
+checkSameItemAsDisguise();
+
 // A Zoroark can pose as the lead from the bench, or as the lead it replaces, which the client can't match to it.
 function checkLeadAfterDisguise() {
   const expect = (ok: boolean, what: string) => ok || fail(`lead after a disguise: ${what}`);

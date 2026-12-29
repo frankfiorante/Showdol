@@ -64,6 +64,8 @@ export class IllusionAwareReader {
   private swappers = new Set<ClientPokemon>();
   /** The PP each active Pokémon has spent on each move since it came in, which a restore like Lunar Dance doesn't undo. */
   private readonly spent = new Map<ClientPokemon, Record<string, number>>();
+  /** What each active Pokémon has shown of its items since it came in, even what its disguise was known to hold. */
+  private readonly itemsShown = new Map<ClientPokemon, Partial<Pick<Kept, 'item' | 'itemEffect' | 'lastItem' | 'lastItemEffect'>>>();
   /** Active Pokémon that came in with a Tera other than theirs, or none, which only a Zoroark posing as one does. */
   private readonly teraMissing = new Set<ClientPokemon>();
 
@@ -72,6 +74,7 @@ export class IllusionAwareReader {
   add(args: string[], kwArgs: Record<string, unknown>) {
     const actives = [this.client.p1.active[0], this.client.p2.active[0]].filter(p => !!p) as ClientPokemon[];
     const pp = new Map(actives.map(p => [p, new Map(p.moveSlots.map(s => [s.id, used(s.ppUsed)]))]));
+    const items = new Map(actives.map(p => [p, [p.item, p.lastItem]]));
     this.read(args, kwArgs);
     for (const [p, was] of pp) {
       const spent = this.spent.get(p);
@@ -80,6 +83,14 @@ export class IllusionAwareReader {
         const gain = used(slot.ppUsed) - (was.get(slot.id) ?? 0);
         if (gain > 0) spent[slot.id] = (spent[slot.id] ?? 0) + gain;
       }
+    }
+    for (const [p, [item, lastItem]] of items) {
+      const shown = this.itemsShown.get(p);
+      if (!shown) continue;
+      const named = [args[1], kwArgs.of].some(id => typeof id === 'string' && /^p[12][a-z]: /.test(id) && this.client.getPokemon(id as never) === p);
+      const reveal = named && (args[0] === '-item' || args[0] === '-enditem' || String(kwArgs.from ?? '').startsWith('item:'));
+      if (p.item !== item || (reveal && p.item)) Object.assign(shown, {item: p.item, itemEffect: p.itemEffect});
+      if (p.lastItem !== lastItem || (reveal && !p.item && p.lastItem)) Object.assign(shown, {lastItem: p.lastItem, lastItemEffect: p.lastItemEffect});
     }
   }
 
@@ -117,6 +128,7 @@ export class IllusionAwareReader {
       if (entered && dropped) this.adopt(entered, dropped, kept.get(dropped)!);
       if (entered) this.before.set(entered, kept.get(dropped ?? entered) ?? null);
       if (entered) this.spent.set(entered, {});
+      if (entered) this.itemsShown.set(entered, {});
       if (entered && lookalike && !hasIllusion(entered)) this.teraMissing.add(entered);
       else if (entered) this.teraMissing.delete(entered);
       if (entered && !this.leads.has(side)) {
@@ -134,6 +146,7 @@ export class IllusionAwareReader {
       const real = side.active[0];
       if (disguise && real && disguise !== real) {
         this.spent.set(real, {...this.spent.get(disguise)});
+        this.itemsShown.set(real, {...this.itemsShown.get(disguise)});
         this.unmask(disguise, real);
         this.before.set(real, kept.get(real) ?? null);
       }
@@ -185,15 +198,15 @@ export class IllusionAwareReader {
     const moves = p.moveSlots.filter(slot => !slot.virtual && slot.id !== 'struggle');
     const spent = this.spent.get(p) ?? {};
     const usedNow = (slot: ClientPokemon['moveSlots'][number]) => (spent[slot.id] ?? 0) > 0;
-    const fresh = <T>(now: T, then: T | undefined): T | '' => (was && now === then ? '' : now);
+    const items = this.itemsShown.get(p) ?? {};
     return {
       shown: moves.filter(slot => !earlier.some(s => s.id === slot.id) || usedNow(slot)).map(s => s.id),
       used: moves.filter(usedNow).map(s => s.id),
       ppUsed: {...spent},
-      item: fresh(p.item, was?.item),
-      itemEffect: fresh(p.itemEffect, was?.itemEffect),
-      lastItem: fresh(p.lastItem, was?.lastItem),
-      terastallized: fresh(p.terastallized, was?.terastallized) || undefined,
+      item: items.item ?? '',
+      itemEffect: items.itemEffect ?? '',
+      lastItem: items.lastItem ?? '',
+      terastallized: (was && p.terastallized === was.terastallized ? undefined : p.terastallized) || undefined,
     };
   }
 
@@ -248,8 +261,9 @@ export class IllusionAwareReader {
       const extra = used(slot.ppUsed) - (old ? used(old.ppUsed) : 0);
       if (!old || extra > 0) real.rememberMove(slot.name, extra);
     }
-    if (disguise.item !== was.item && !real.item) [real.item, real.itemEffect] = [disguise.item, disguise.itemEffect];
-    if (disguise.lastItem !== was.lastItem) [real.lastItem, real.lastItemEffect] = [disguise.lastItem, disguise.lastItemEffect];
+    const shown = this.itemsShown.get(disguise) ?? {};
+    if (shown.item && !real.item) [real.item, real.itemEffect] = [shown.item, shown.itemEffect ?? ''];
+    if (shown.lastItem) [real.lastItem, real.lastItemEffect] = [shown.lastItem, shown.lastItemEffect ?? ''];
     Object.assign(disguise, was);
     if (this.leadStillIn.has(disguise.side)) this.leads.set(disguise.side, real);
   }
