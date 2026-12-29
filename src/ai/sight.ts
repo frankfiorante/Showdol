@@ -11,7 +11,6 @@ export class Sight {
   private readonly client: ClientBattle;
   private readonly reader: IllusionAwareReader;
   private cursor = 0;
-  private foeItemGoneThisStint = false;
 
   constructor(private readonly side: Side) {
     this.client = new ClientBattle(gens, side.id as never, clientSets(side.id as 'p1' | 'p2', side.team) as never);
@@ -25,15 +24,8 @@ export class Sight {
     const channel = (this.side.n + 1) as 1 | 2;
     for (const line of extractChannelMessages(fresh.join('\n'), [channel])[channel]) {
       const {args, kwArgs} = Protocol.parseBattleLine(line);
-      this.noteFoeItem(args);
       this.reader.add(args as string[], kwArgs as Record<string, unknown>);
     }
-  }
-
-  private noteFoeItem([kind, ident]: readonly unknown[]) {
-    if (typeof ident !== 'string' || !ident.startsWith(this.side.foe.id)) return;
-    if (kind === 'switch' || kind === 'drag') this.foeItemGoneThisStint = false;
-    if (kind === '-enditem') this.foeItemGoneThisStint = true;
   }
 
   /** The foe's active Pokémon as this side can judge it, or null if there isn't one. */
@@ -42,7 +34,7 @@ export class Sight {
     const view = this.client[this.side.foe.id as 'p1' | 'p2'].active[0];
     if (!real?.hp || !view) return null;
     const shown = seen(view, this.reader.isLead(view));
-    const mon = real.transformed ? transformed(real, view, shown) : guess(real, view, shown, this.foeItemGoneThisStint);
+    const mon = real.transformed ? transformed(real, view, shown) : guess(real, view, shown);
     return {mon, sleepAttempts: view.statusState.sleepTurns};
   }
 }
@@ -81,11 +73,24 @@ function shownLock(real: Pokemon, known: Known) {
   // Choice items, Assault Vest and Gorilla Tactics disable moves too, which would give away an unrevealed one.
   const hiddenCauses = new Set([known.item ? '' : real.getItem().name, known.ability ? '' : real.getAbility().name].filter(Boolean));
   const pinned = real.volatiles.encore?.move ?? ((known.item && real.volatiles.choicelock?.move) || (known.ability && real.abilityState.choiceLock) || '');
+  const blocked = blockedByShownEffects(real);
   return (move: string) => {
     const own = real.moveSlots.find(s => s.id === move);
     // The sim refreshes the slots' flags only at the start of a turn, but a Disable from this turn already holds.
-    return (!!pinned && move !== pinned) || real.volatiles.disable?.move === move ||
+    return (!!pinned && move !== pinned) || real.volatiles.disable?.move === move || blocked(move) ||
       (!!own?.disabled && !hiddenCauses.has(own.disabledSource ?? ''));
+  };
+}
+
+// The real slots carry the sim's flags only for moves the foe really has, so a guessed move needs the rules applied.
+function blockedByShownEffects(real: Pokemon) {
+  const {taunt, healblock, throatchop} = real.volatiles;
+  const gravity = !!real.battle.field.pseudoWeather.gravity;
+  const imprisoner = real.side.foe.active.find(p => p?.volatiles.imprison);
+  return (id: string) => {
+    const move = real.battle.dex.moves.get(id);
+    return (!!taunt && move.category === 'Status' && id !== 'mefirst') || (!!healblock && !!move.flags.heal) ||
+      (!!throatchop && !!move.flags.sound) || (gravity && !!move.flags.gravity) || (id !== 'struggle' && !!imprisoner?.hasMove(id));
   };
 }
 
@@ -155,7 +160,7 @@ function build(species: string, view: ClientPokemon, real: Pokemon, s: Seen) {
 }
 
 // The guess supplies everything hidden (moves, item, ability, stats); everything else is what shows on the field.
-function guess(real: Pokemon, view: ClientPokemon, shown: Seen, itemGoneThisStint: boolean): Pokemon {
+function guess(real: Pokemon, view: ClientPokemon, shown: Seen): Pokemon {
   let mon: Pokemon;
   try {
     mon = build(view.speciesForme, view, real, shown);
@@ -180,7 +185,7 @@ function guess(real: Pokemon, view: ClientPokemon, shown: Seen, itemGoneThisStin
     boosts: real.boosts,
     volatiles: {
       // Unburden works silently, so a player who expects it on a Pokémon that just lost its item assumes it's working.
-      ...(!known.ability && itemGoneThisStint && mon.ability === 'unburden' && {unburden: {id: 'unburden', target: mon}}),
+      ...(!known.ability && view.volatiles.itemremoved && mon.ability === 'unburden' && {unburden: {id: 'unburden', target: mon}}),
       ...shownVolatiles(real, known),
     },
     isActive: real.isActive,
