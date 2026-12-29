@@ -55,10 +55,26 @@ export class IllusionAwareReader {
   private readonly leadStillIn = new Set<ClientSide>();
   /** At a Trick or Switcheroo, the active Pokémon that held their own items, so what each gives is its own. */
   private swappers = new Set<ClientPokemon>();
+  /** The PP each active Pokémon has spent on each move since it came in, which a restore like Lunar Dance doesn't undo. */
+  private readonly spent = new Map<ClientPokemon, Record<string, number>>();
 
   constructor(readonly client: ClientBattle, private readonly onlyIllusionCouldShow: (species: string, move: string) => boolean = () => false) {}
 
   add(args: string[], kwArgs: Record<string, unknown>) {
+    const actives = [this.client.p1.active[0], this.client.p2.active[0]].filter(p => !!p) as ClientPokemon[];
+    const pp = new Map(actives.map(p => [p, new Map(p.moveSlots.map(s => [s.id, used(s.ppUsed)]))]));
+    this.read(args, kwArgs);
+    for (const [p, was] of pp) {
+      const spent = this.spent.get(p);
+      if (!spent) continue;
+      for (const slot of p.moveSlots) {
+        const gain = used(slot.ppUsed) - (was.get(slot.id) ?? 0);
+        if (gain > 0) spent[slot.id] = (spent[slot.id] ?? 0) + gain;
+      }
+    }
+  }
+
+  private read(args: string[], kwArgs: Record<string, unknown>) {
     // A line can name a benched Pokémon this side has never seen, as Revival Blessing does a Zoroark that fainted in
     // disguise; the client can't look it up. Its switch-in will bring it in with its details.
     if (args.some(arg => this.unseen(arg))) return;
@@ -85,6 +101,7 @@ export class IllusionAwareReader {
       const dropped = left && entered && left !== entered && !side.team.includes(left) ? left : undefined;
       if (entered && dropped) this.adopt(entered, dropped, kept.get(dropped)!);
       if (entered) this.before.set(entered, kept.get(dropped ?? entered) ?? null);
+      if (entered) this.spent.set(entered, {});
       if (entered && !this.leads.has(side)) {
         this.leads.set(side, entered);
         this.leadStillIn.add(side);
@@ -97,6 +114,7 @@ export class IllusionAwareReader {
       this.client.add(args as never, kwArgs as never);
       const real = side.active[0];
       if (disguise && real && disguise !== real) {
+        this.spent.set(real, {...this.spent.get(disguise)});
         this.unmask(disguise, real);
         this.before.set(real, kept.get(real) ?? null);
       }
@@ -146,13 +164,13 @@ export class IllusionAwareReader {
     const was = this.before.get(p);
     const earlier = was?.moveSlots ?? [];
     const moves = p.moveSlots.filter(slot => !slot.virtual && slot.id !== 'struggle');
-    const spent = (slot: ClientPokemon['moveSlots'][number]) => used(slot.ppUsed) - used(earlier.find(s => s.id === slot.id)?.ppUsed ?? 0);
-    const usedNow = (slot: ClientPokemon['moveSlots'][number]) => spent(slot) > 0;
+    const spent = this.spent.get(p) ?? {};
+    const usedNow = (slot: ClientPokemon['moveSlots'][number]) => (spent[slot.id] ?? 0) > 0;
     const fresh = <T>(now: T, then: T | undefined): T | '' => (was && now === then ? '' : now);
     return {
       shown: moves.filter(slot => !earlier.some(s => s.id === slot.id) || usedNow(slot)).map(s => s.id),
       used: moves.filter(usedNow).map(s => s.id),
-      ppUsed: Object.fromEntries(moves.map(slot => [slot.id, spent(slot)])),
+      ppUsed: {...spent},
       item: fresh(p.item, was?.item),
       itemEffect: fresh(p.itemEffect, was?.itemEffect),
       lastItem: fresh(p.lastItem, was?.lastItem),

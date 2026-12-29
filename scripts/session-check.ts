@@ -521,6 +521,41 @@ function checkKnownZoroarkSwitchesOut() {
 }
 checkKnownZoroarkSwitchesOut();
 
+// Lunar Dance restores the PP of a hurt Zoroark that comes in posing as a Venusaur that had used Sludge Bomb: the
+// Zoroark's own Sludge Bomb after that counts as one use, not as the 2 PP fewer than Venusaur had spent.
+function checkPosingRestoredPP() {
+  const expect = (ok: boolean, what: string) => ok || fail(`restored PP: ${what}`);
+  const s = new BattleSession({
+    playerTeam: Teams.pack([
+      setOf('Venusaur', 'Chlorophyll', 'Black Sludge', ['Sludge Bomb', 'Giga Drain', 'Synthesis', 'Leech Seed']),
+      setOf('Zoroark', 'Illusion', 'Life Orb', ['Nasty Plot', 'Dark Pulse', 'Flamethrower', 'Sludge Bomb']),
+      setOf('Cresselia', 'Levitate', 'Leftovers', ['Lunar Dance', 'Moonblast', 'Moonlight', 'Psychic']),
+    ] as never),
+    aiTeam: Teams.pack([setOf('Garganacl', 'Purifying Salt', 'Leftovers', ['Seismic Toss', 'Recover', 'Protect', 'Iron Defense'])] as never),
+    battleSeed: 'sodium,99999999999999999999999999999999', aiSeed: 'sodium,aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    opponent: scripted(['move 4', 'move 4', 'move 4', 'move 1', ...Array(10).fill('move 4')]),
+  });
+  s.start();
+  for (let i = 0; i < 3; i++) s.choose('move 1');
+  let v = s.choose('switch 2').view;
+  expect(!v.me.team.find(p => p.name === 'Zoroark')!.disguise, 'a hit breaks the Illusion of the Zoroark that came in');
+  s.choose('switch 3');
+  s.choose('move 1');
+  v = s.choose('switch 3').view;
+  expect(v.me.team.find(p => p.name === 'Zoroark')!.disguise === 'Venusaur', 'Zoroark comes in after Lunar Dance disguised as Venusaur');
+  expect(s.sim.log.some(l => l.includes('[from] move: Lunar Dance')), 'and Lunar Dance heals it');
+  s.choose('move 4');
+  s.choose('move 2');
+  const sight = new Sight(s.sim.sides[1]);
+  sight.catchUp();
+  const mon = sight.foeActive()!.mon;
+  expect(mon.species.name === 'Zoroark', `the "Venusaur" that used Dark Pulse is pictured as Zoroark, not ${mon.species.name}`);
+  const sludgeBomb = mon.moveSlots.find(m => m.id === 'sludgebomb');
+  expect(sludgeBomb?.pp === sludgeBomb!.maxpp - 1, `the Zoroark is pictured with the one Sludge Bomb it used since Lunar Dance, not ${sludgeBomb?.pp}/${sludgeBomb?.maxpp}`);
+  console.log('PP restored to a disguised Zoroark leaves what it spends after counted as its own');
+}
+checkPosingRestoredPP();
+
 // A Zoroark can pose as the lead from the bench, or as the lead it replaces, which the client can't match to it.
 function checkLeadAfterDisguise() {
   const expect = (ok: boolean, what: string) => ok || fail(`lead after a disguise: ${what}`);
