@@ -142,7 +142,8 @@ interface Known {
 function shownLock(real: Pokemon, known: Known, guessedLock = '') {
   // Choice items, Assault Vest and Gorilla Tactics disable moves too, which would give away an unrevealed one.
   const hiddenCauses = new Set([known.item ? '' : real.getItem().name, known.ability ? '' : real.getAbility().name].filter(Boolean));
-  const choiceLock = (known.item && real.getItem().isChoice && real.volatiles.choicelock?.move) || (known.ability && real.abilityState.choiceLock);
+  const choiceLock = (known.item && real.getItem().isChoice && !itemsSuppressed(real) && real.volatiles.choicelock?.move) ||
+    (known.ability && !abilitySuppressed(real) && real.abilityState.choiceLock);
   const pinned = real.volatiles.encore?.move ?? (choiceLock || guessedLock);
   const blocked = blockedByShownEffects(real);
   // The sim refreshes the slots' flags (and clears a Choice lock) only at the start of a turn, so between turns, as
@@ -150,8 +151,8 @@ function shownLock(real: Pokemon, known: Known, guessedLock = '') {
   const stillHolds = (source: string) => {
     const id = toID(source);
     if (id === 'gravity') return !!real.battle.field.pseudoWeather.gravity;
-    if (real.battle.dex.items.get(id).exists) return real.item === id;
-    if (real.battle.dex.abilities.get(id).exists) return real.ability === id;
+    if (real.battle.dex.items.get(id).exists) return real.item === id && !itemsSuppressed(real);
+    if (real.battle.dex.abilities.get(id).exists) return real.ability === id && !abilitySuppressed(real);
     return !EFFECT_LOCKS.includes(id) || !!real.volatiles[id];
   };
   return (move: string) => {
@@ -244,9 +245,15 @@ function buildFirst(look: Look, view: ClientPokemon, real: Pokemon) {
   }
 }
 
+// Embargo, Magic Room, Gastro Acid and Neutralizing Gas all show, so a player knows the locks they lift.
+const itemsSuppressed = (real: Pokemon) => !!real.volatiles.embargo || !!real.battle.field.pseudoWeather.magicroom;
+const abilitySuppressed = (real: Pokemon) => !!real.volatiles.gastroacid ||
+  real.battle.getAllActive().some(p => p !== real && p.ability === 'neutralizinggas' && !p.volatiles.gastroacid && !p.transformed);
+
 // A player expects a Choice item they guess at to lock it into the one move it has used since coming in.
-function guessedChoiceLock(mon: Pokemon, look: Look, usedThisStint: string[]) {
-  const lockable = (look.held === undefined && mon.getItem().isChoice) || (!look.ability && mon.ability === 'gorillatactics');
+function guessedChoiceLock(real: Pokemon, mon: Pokemon, look: Look, usedThisStint: string[]) {
+  const lockable = (look.held === undefined && mon.getItem().isChoice && !itemsSuppressed(real)) ||
+    (!look.ability && mon.ability === 'gorillatactics' && !abilitySuppressed(real));
   return lockable && usedThisStint.length === 1 ? usedThisStint[0] : '';
 }
 
@@ -255,7 +262,7 @@ function guess(real: Pokemon, view: ClientPokemon, look: Look, usedThisStint: st
   const unlocked = usedThisStint.length > 1 && look.seen.item === undefined;
   const mon = buildFirst(unlocked ? {...look, seen: {...look.seen, unlocked}} : look, view, real);
   const known = {item: look.held !== undefined && toID(look.held) === real.item, ability: toID(look.ability || look.seen.ability) === real.ability};
-  const locked = shownLock(real, known, guessedChoiceLock(mon, look, usedThisStint));
+  const locked = shownLock(real, known, guessedChoiceLock(real, mon, look, usedThisStint));
   for (const slot of mon.moveSlots) {
     slot.pp = Math.max(0, slot.maxpp - (look.ppUsed[slot.id] ?? 0));
     slot.disabled = locked(slot.id);

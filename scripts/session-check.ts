@@ -556,6 +556,25 @@ function checkPosingRestoredPP() {
 }
 checkPosingRestoredPP();
 
+// Magic Room, which everyone sees go up, lets a Pokémon with a Frisked Choice Scarf pick any move.
+function checkSuppressedChoiceLock() {
+  const s = new BattleSession({
+    playerTeam: Teams.pack([setOf('Garchomp', 'Rough Skin', 'Choice Scarf', ['Earthquake', 'Outrage', 'Stone Edge', 'Fire Fang'])] as never),
+    aiTeam: Teams.pack([setOf('Blissey', 'Frisk', 'Heavy-Duty Boots', ['Magic Room', 'Soft-Boiled', 'Protect', 'Wish'])] as never),
+    battleSeed: 'sodium,77777777777777777777777777777777', aiSeed: 'sodium,88888888888888888888888888888888',
+    opponent: scripted(['move 1']),
+  });
+  s.start();
+  s.choose('move 1');
+  if (!s.sim.field.pseudoWeather.magicroom) fail('suppressed Choice lock: Magic Room is up');
+  const sight = new Sight(s.sim.sides[1]);
+  sight.catchUp();
+  const slots = sight.foeActive()!.mon.moveSlots;
+  if (slots.some(m => m.disabled)) fail(`suppressed Choice lock: a foe whose Choice Scarf Magic Room suppresses is pictured locked: ${slots.filter(m => m.disabled).map(m => m.id)}`);
+  console.log('the AI expects no Choice lock while Magic Room suppresses the item');
+}
+checkSuppressedChoiceLock();
+
 // A Zoroark can pose as the lead from the bench, or as the lead it replaces, which the client can't match to it.
 function checkLeadAfterDisguise() {
   const expect = (ok: boolean, what: string) => ok || fail(`lead after a disguise: ${what}`);
