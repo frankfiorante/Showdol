@@ -1,6 +1,6 @@
 import {Battle, Dex, PRNG, Teams, extractChannelMessages, toID, type PRNGSeed, type Pokemon as SimPokemon} from '@pkmn/sim';
 import {Battle as ClientBattle, type Pokemon as ClientPokemon} from '@pkmn/client';
-import {gens} from './gens';
+import {clientSets, gens} from '@/engine/gens';
 import {IllusionAwareReader} from './illusion';
 import {possibleAbilities as speciesAbilities, speedRange} from './hints';
 import {Protocol} from '@pkmn/protocol';
@@ -80,7 +80,7 @@ export class BattleSession {
     this.aiSeed = init.aiSeed;
     this.sim = new Battle({formatid: FORMAT as never, seed: init.battleSeed as PRNGSeed});
     this.client = new ClientBattle(gens, 'p1' as never, this.playerSets as never);
-    this.foeClient = new ClientBattle(gens, 'p2' as never, Teams.unpack(init.aiTeam) as never);
+    this.foeClient = new ClientBattle(gens, 'p2' as never, clientSets('p2', Teams.unpack(init.aiTeam)!) as never);
     this.foeReader = new IllusionAwareReader(this.foeClient, onlyIllusionCouldShow);
     this.formatter = new LogFormatter('p1', this.client);
     this.recordUsedMoves();

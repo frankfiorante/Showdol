@@ -7,7 +7,7 @@ import {heuristicOpponent} from '@/ai/heuristic';
 import {Sight} from '@/ai/sight';
 import {BattleSession, ChoiceError, type Opponent, type StepResult} from '@/engine/session';
 import {generateTeams} from '@/engine/practice-teams';
-import {gens} from '@/engine/gens';
+import {clientSets, gens} from '@/engine/gens';
 import {IllusionAwareReader} from '@/engine/illusion';
 import {onlyIllusionCouldShow} from '@/ai/sets';
 import {frameField, type BattleView, type Frame, type FrameMon, type PokemonView} from '@/engine/view';
@@ -232,7 +232,7 @@ checkImpossibleMoves();
 
 /** The AI's channel of the log, read the way its Sight reads it. */
 function aiReader(s: BattleSession) {
-  const reader = new IllusionAwareReader(new ClientBattle(gens, 'p2' as never, s.sim.sides[1].team as never), onlyIllusionCouldShow);
+  const reader = new IllusionAwareReader(new ClientBattle(gens, 'p2' as never, clientSets('p2', s.sim.sides[1].team) as never), onlyIllusionCouldShow);
   for (const line of extractChannelMessages(s.sim.log.join('\n'), [2])[2]) {
     const {args, kwArgs} = Protocol.parseBattleLine(line);
     reader.add(args as string[], kwArgs as Record<string, unknown>);

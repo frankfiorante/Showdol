@@ -1,7 +1,7 @@
 import {Battle, Pokemon, Teams, extractChannelMessages, toID, type PRNGSeed, type Side} from '@pkmn/sim';
 import {Battle as ClientBattle, type Pokemon as ClientPokemon} from '@pkmn/client';
 import {Protocol} from '@pkmn/protocol';
-import {gens} from '@/engine/gens';
+import {clientSets, gens} from '@/engine/gens';
 import {IllusionAwareReader} from '@/engine/illusion';
 import {FORMAT} from '@/engine/puzzle';
 import {likelySet, onlyIllusionCouldShow, type Seen} from './sets';
@@ -13,7 +13,7 @@ export class Sight {
   private cursor = 0;
 
   constructor(private readonly side: Side) {
-    this.client = new ClientBattle(gens, side.id as never, side.team as never);
+    this.client = new ClientBattle(gens, side.id as never, clientSets(side.id as 'p1' | 'p2', side.team) as never);
     this.reader = new IllusionAwareReader(this.client, onlyIllusionCouldShow);
   }
 
@@ -143,6 +143,20 @@ function guess(real: Pokemon, view: ClientPokemon, shown: Seen): Pokemon {
     isActive: real.isActive,
     activeTurns: real.activeTurns,
     lastMove: real.lastMove,
+    lastMoveUsed: real.lastMoveUsed,
+    moveThisTurn: real.moveThisTurn,
+    moveThisTurnResult: real.moveThisTurnResult,
+    moveLastTurnResult: real.moveLastTurnResult,
+    timesAttacked: real.timesAttacked,
+    attackedBy: [...real.attackedBy],
+    hurtThisTurn: real.hurtThisTurn,
+    lastDamage: real.lastDamage,
+    statsRaisedThisTurn: real.statsRaisedThisTurn,
+    statsLoweredThisTurn: real.statsLoweredThisTurn,
+    activeMoveActions: real.activeMoveActions,
+    newlySwitched: real.newlySwitched,
+    ...(abilityKnown && {abilityState: {...real.abilityState}, truantTurn: real.truantTurn}),
+    ...(itemKnown && {itemState: {...real.itemState}}),
     position: real.position,
     fainted: real.fainted,
     terastallized: real.terastallized,
