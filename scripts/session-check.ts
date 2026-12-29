@@ -791,6 +791,26 @@ function checkGuessedChoiceLock() {
 }
 checkGuessedChoiceLock();
 
+// Entei uses Flare Blitz before Magic Room goes up and Extreme Speed under it, which a Choice item allows.
+function checkMovesUnderMagicRoom() {
+  const s = new BattleSession({
+    playerTeam: Teams.pack([setOf('Entei', 'Inner Focus', 'Expert Belt', ['Flare Blitz', 'Extreme Speed', 'Sacred Fire', 'Stomping Tantrum'])] as never),
+    aiTeam: Teams.pack([setOf('Garganacl', 'Purifying Salt', 'Leftovers', ['Magic Room', 'Recover', 'Iron Defense', 'Wish'])] as never),
+    battleSeed: 'sodium,99999999999999999999999999999999', aiSeed: 'sodium,aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    opponent: scripted(['move 1', 'move 3']),
+  });
+  s.start();
+  s.choose('move 1');
+  s.choose('move 2');
+  if (!s.sim.field.pseudoWeather.magicroom) fail('moves under Magic Room: Magic Room is up');
+  const sight = new Sight(s.sim.sides[1]);
+  sight.catchUp();
+  const item = sight.foeActive()!.mon.item;
+  if (item !== 'choiceband') fail(`moves under Magic Room: a move used under Magic Room doesn't rule out a Choice item, but the AI pictures ${item || 'none'}`);
+  console.log("moves used while Magic Room lifts a Choice lock don't rule out a Choice item");
+}
+checkMovesUnderMagicRoom();
+
 let wins = 0, forfeits = 0, rejected = 0, turns = 0, hintChecks = 0, practice = 0;
 const t0 = performance.now();
 for (let i = 0; i < n; i++) {

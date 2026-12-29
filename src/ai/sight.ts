@@ -2,7 +2,7 @@ import {Battle, Pokemon, Teams, extractChannelMessages, toID, type PRNGSeed, typ
 import {Battle as ClientBattle, type Pokemon as ClientPokemon} from '@pkmn/client';
 import {Protocol} from '@pkmn/protocol';
 import {clientSets, gens} from '@/engine/gens';
-import {IllusionAwareReader, OWN_ITEM_EFFECTS, type Stint} from '@/engine/illusion';
+import {IllusionAwareReader, OWN_ITEM_EFFECTS, type Lockable, type Stint} from '@/engine/illusion';
 import {FORMAT} from '@/engine/puzzle';
 import {illusionPoser, likelySet, onlyIllusionCouldShow, randbatsLevel, type Seen} from './sets';
 
@@ -36,7 +36,7 @@ export class Sight {
     const stint = this.reader.stint(view);
     const mon = real.transformed
       ? transformed(real, view, seen(view, this.reader.isLead(view)))
-      : guess(real, view, this.posing(view, stint) ?? asShown(view, this.reader.isLead(view)), stint.used);
+      : guess(real, view, this.posing(view, stint) ?? asShown(view, this.reader.isLead(view)), stint.lockable);
     return {mon, sleepAttempts: view.statusState.sleepTurns};
   }
 
@@ -249,19 +249,23 @@ const itemsSuppressed = (real: Pokemon) => !!real.volatiles.embargo || !!real.ba
 const abilitySuppressed = (real: Pokemon) => !!real.volatiles.gastroacid ||
   real.battle.getAllActive().some(p => p !== real && p.ability === 'neutralizinggas' && !p.volatiles.gastroacid && !p.transformed);
 
-// A player expects a Choice item they guess at to lock it into the one move it has used since coming in.
-function guessedChoiceLock(real: Pokemon, mon: Pokemon, look: Look, usedThisStint: string[]) {
-  const lockable = (look.held === undefined && mon.getItem().isChoice && !itemsSuppressed(real)) ||
-    (!look.ability && mon.ability === 'gorillatactics' && !abilitySuppressed(real));
-  return lockable && usedThisStint.length === 1 ? usedThisStint[0] : '';
+// A player expects a Choice item or Gorilla Tactics they guess at to lock it into the one move it has used since
+// coming in, while that could have locked it.
+function guessedChoiceLock(real: Pokemon, mon: Pokemon, look: Look, lockable: Lockable) {
+  if (look.held === undefined && mon.getItem().isChoice && !itemsSuppressed(real) && lockable.item.length === 1) return lockable.item[0];
+  if (!look.ability && mon.ability === 'gorillatactics' && !abilitySuppressed(real) && lockable.ability.length === 1) return lockable.ability[0];
+  return '';
 }
 
 // The guess supplies everything hidden (moves, item, ability, stats); everything else is what shows on the field.
-function guess(real: Pokemon, view: ClientPokemon, look: Look, usedThisStint: string[]): Pokemon {
-  const unlocked = usedThisStint.length > 1 && look.seen.item === undefined;
-  const mon = buildFirst(unlocked ? {...look, seen: {...look.seen, unlocked}} : look, view, real);
+function guess(real: Pokemon, view: ClientPokemon, look: Look, lockable: Lockable): Pokemon {
+  const ruledOut = {
+    noChoiceItem: lockable.item.length > 1 && look.seen.item === undefined,
+    noGorillaTactics: lockable.ability.length > 1 && look.seen.ability === undefined,
+  };
+  const mon = buildFirst({...look, seen: {...look.seen, ...ruledOut}}, view, real);
   const known = {item: look.held !== undefined && toID(look.held) === real.item, ability: toID(look.ability || look.seen.ability) === real.ability};
-  const locked = shownLock(real, known, guessedChoiceLock(real, mon, look, usedThisStint));
+  const locked = shownLock(real, known, guessedChoiceLock(real, mon, look, lockable));
   for (const slot of mon.moveSlots) {
     slot.pp = Math.max(0, slot.maxpp - (look.ppUsed[slot.id] ?? 0));
     slot.disabled = locked(slot.id);

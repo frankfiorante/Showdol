@@ -42,10 +42,15 @@ const SWAPS = ['move: Trick', 'move: Switcheroo'];
 export interface Stint extends Pick<Kept, 'item' | 'itemEffect' | 'lastItem' | 'terastallized'> {
   /** Moves it has shown, used or not. */
   shown: string[];
-  /** Moves it has used. */
-  used: string[];
   /** The PP it has spent on each move. */
   ppUsed: Record<string, number>;
+  /** The moves it has used while a Choice item, or Gorilla Tactics, could have locked it. */
+  lockable: Lockable;
+}
+
+export interface Lockable {
+  item: string[];
+  ability: string[];
 }
 
 /**
@@ -64,6 +69,8 @@ export class IllusionAwareReader {
   private swappers = new Set<ClientPokemon>();
   /** The PP each active Pokémon has spent on each move since it came in, which a restore like Lunar Dance doesn't undo. */
   private readonly spent = new Map<ClientPokemon, Record<string, number>>();
+  /** The moves each active Pokémon has used since it came in while a Choice item, or Gorilla Tactics, could lock it. */
+  private readonly lockable = new Map<ClientPokemon, Lockable>();
   /** What each active Pokémon has shown of its items since it came in, even what its disguise was known to hold. */
   private readonly itemsShown = new Map<ClientPokemon, Partial<Pick<Kept, 'item' | 'itemEffect' | 'lastItem' | 'lastItemEffect'>>>();
   /** Active Pokémon that came in with a Tera other than theirs, or none, which only a Zoroark posing as one does. */
@@ -75,13 +82,19 @@ export class IllusionAwareReader {
     const actives = [this.client.p1.active[0], this.client.p2.active[0]].filter(p => !!p) as ClientPokemon[];
     const pp = new Map(actives.map(p => [p, new Map(p.moveSlots.map(s => [s.id, used(s.ppUsed)]))]));
     const items = new Map(actives.map(p => [p, [p.item, p.lastItem]]));
+    const locks = new Map(actives.map(p => [p, this.locksWork(p)]));
     this.read(args, kwArgs);
     for (const [p, was] of pp) {
       const spent = this.spent.get(p);
-      if (!spent) continue;
+      const lockable = this.lockable.get(p);
+      if (!spent || !lockable) continue;
       for (const slot of p.moveSlots) {
         const gain = used(slot.ppUsed) - (was.get(slot.id) ?? 0);
-        if (gain > 0) spent[slot.id] = (spent[slot.id] ?? 0) + gain;
+        if (gain <= 0) continue;
+        spent[slot.id] = (spent[slot.id] ?? 0) + gain;
+        const works = locks.get(p)!;
+        if (works.item && !lockable.item.includes(slot.id)) lockable.item.push(slot.id);
+        if (works.ability && !lockable.ability.includes(slot.id)) lockable.ability.push(slot.id);
       }
     }
     for (const [p, [item, lastItem]] of items) {
@@ -128,6 +141,7 @@ export class IllusionAwareReader {
       if (entered && dropped) this.adopt(entered, dropped, kept.get(dropped)!);
       if (entered) this.before.set(entered, kept.get(dropped ?? entered) ?? null);
       if (entered) this.spent.set(entered, {});
+      if (entered) this.lockable.set(entered, {item: [], ability: []});
       if (entered) this.itemsShown.set(entered, {});
       if (entered && lookalike && !hasIllusion(entered)) this.teraMissing.add(entered);
       else if (entered) this.teraMissing.delete(entered);
@@ -146,6 +160,8 @@ export class IllusionAwareReader {
       const real = side.active[0];
       if (disguise && real && disguise !== real) {
         this.spent.set(real, {...this.spent.get(disguise)});
+        const lockable = this.lockable.get(disguise);
+        this.lockable.set(real, {item: [...lockable?.item ?? []], ability: [...lockable?.ability ?? []]});
         this.itemsShown.set(real, {...this.itemsShown.get(disguise)});
         this.unmask(disguise, real);
         this.before.set(real, kept.get(real) ?? null);
@@ -201,8 +217,8 @@ export class IllusionAwareReader {
     const items = this.itemsShown.get(p) ?? {};
     return {
       shown: moves.filter(slot => !earlier.some(s => s.id === slot.id) || usedNow(slot)).map(s => s.id),
-      used: moves.filter(usedNow).map(s => s.id),
       ppUsed: {...spent},
+      lockable: this.lockable.get(p) ?? {item: [], ability: []},
       item: items.item ?? '',
       itemEffect: items.itemEffect ?? '',
       lastItem: items.lastItem ?? '',
@@ -220,6 +236,15 @@ export class IllusionAwareReader {
   knownIllusion(p: ClientPokemon) {
     const standing = p.side.team.filter(q => q !== p && !q.fainted && hasIllusion(q));
     return standing.length === 1 ? standing[0] : undefined;
+  }
+
+  // Embargo, Magic Room, Gastro Acid and Neutralizing Gas all show, and lift those locks while they last.
+  private locksWork(p: ClientPokemon) {
+    const gas = this.client.sides.some(side => side.active.some(q => q && q !== p && q.ability === 'neutralizinggas' && !q.volatiles.gastroacid));
+    return {
+      item: !p.volatiles.embargo && !this.client.field.pseudoWeather.magicroom,
+      ability: !p.volatiles.gastroacid && !gas,
+    };
   }
 
   /** The team member a switch-in matches in all but its Tera. */

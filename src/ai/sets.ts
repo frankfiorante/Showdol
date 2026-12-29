@@ -29,8 +29,10 @@ export interface Seen {
   teraType?: string;
   /** Whether it was its side's lead. */
   lead?: boolean;
-  /** Whether it has used two different moves in one stint, which no Choice lock allows. */
-  unlocked?: boolean;
+  /** Whether it has used two different moves in one stint while a Choice item would have locked it. */
+  noChoiceItem?: boolean;
+  /** Whether it has used two different moves in one stint while Gorilla Tactics would have locked it. */
+  noGorillaTactics?: boolean;
 }
 
 export interface LikelySet {
@@ -87,7 +89,7 @@ export function randbatsLevel(species: string) {
   return lookupBySpecies(known, species)?.level;
 }
 
-const CHOICE_LOCKS = ['choiceband', 'choicescarf', 'choicespecs', 'gorillatactics'];
+const CHOICE_ITEMS = ['choiceband', 'choicescarf', 'choicespecs'];
 
 /** Every reveal that doesn't fit a set rules it out, unless nothing fits: then the closest set wins. */
 export function likelySet(species: string, seen: Seen): LikelySet | undefined {
@@ -104,7 +106,7 @@ export function likelySet(species: string, seen: Seen): LikelySet | undefined {
     const teraShare = seen.teraType ? (teras[seen.teraType] ?? 0) / Object.values(teras).reduce((a, b) => a + b, 0) : 1;
     const misses = seen.moves.filter(m => !pool.includes(m)).length + Number(!!seen.ability && seen.ability !== ability) +
       Number(seen.item !== undefined && seen.item !== item) + Number(!teraShare) + Number(!times) +
-      Number(!!seen.unlocked && (CHOICE_LOCKS.includes(item) || CHOICE_LOCKS.includes(ability)));
+      Number(!!seen.noChoiceItem && CHOICE_ITEMS.includes(item)) + Number(!!seen.noGorillaTactics && ability === 'gorillatactics');
     const score = -misses * 1e6 + Math.log((times || 1) * (teraShare || 1));
     if (score > bestScore) [best, bestScore] = [set, score];
   }
@@ -114,8 +116,8 @@ export function likelySet(species: string, seen: Seen): LikelySet | undefined {
   return {
     moves: [...seen.moves, ...unseen].slice(0, Math.max(4, seen.moves.length)),
     ability: seen.ability ?? ability,
-    // Some species only ever get a Choice item, which an unlocked one has lost or never had.
-    item: seen.item ?? (seen.unlocked && CHOICE_LOCKS.includes(item) ? '' : item),
+    // Some species only ever get a Choice item, which one shown not to have it has lost or never had.
+    item: seen.item ?? (seen.noChoiceItem && CHOICE_ITEMS.includes(item) ? '' : item),
     teraType: seen.teraType ?? teras[0]?.[0] ?? 'Normal',
     ...spread(evs),
   };
