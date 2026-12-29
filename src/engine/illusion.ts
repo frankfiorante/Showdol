@@ -66,7 +66,16 @@ export class IllusionAwareReader {
     const side = /^p[12]/.test(ident ?? '') ? this.client.getSide(ident.slice(0, 2)) : null;
     if (side && (cmd === 'switch' || cmd === 'drag')) {
       const left = side.active[0];
-      if (left && this.disguiseGivenAway(left)) this.undoStint(left);
+      if (left && this.disguiseGivenAway(left)) {
+        const zoroark = this.knownIllusion(left);
+        if (zoroark) {
+          // As the client does when an Illusion breaks: what showed of the disguise on the field was the Zoroark's.
+          Object.assign(zoroark, {hp: left.hp, status: left.status, statusState: {...left.statusState}, terastallized: left.terastallized});
+          this.unmask(left, zoroark);
+        } else {
+          this.undoStint(left);
+        }
+      }
       this.leadStillIn.delete(side);
       const kept = new Map(side.team.map(p => [p, keep(p)]));
       this.client.add(args as never, kwArgs as never);

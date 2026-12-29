@@ -489,6 +489,38 @@ function checkPosingPP() {
 }
 checkPosingPP();
 
+// A Zoroark already seen as itself, back in disguise, gives itself away and then switches out.
+function checkKnownZoroarkSwitchesOut() {
+  const expect = (ok: boolean, what: string) => ok || fail(`known Zoroark switches out: ${what}`);
+  const s = new BattleSession({
+    playerTeam: Teams.pack([
+      setOf('Zoroark', 'Illusion', 'Life Orb', ['Nasty Plot', 'Dark Pulse', 'Flamethrower', 'Sludge Bomb']),
+      setOf('Corviknight', 'Pressure', 'Leftovers', ['Brave Bird', 'Body Press', 'Roost', 'Defog']),
+      setOf('Pikachu', 'Lightning Rod', 'Light Ball', ['Volt Tackle', 'Surf', 'Knock Off', 'Play Rough']),
+    ] as never),
+    aiTeam: Teams.pack([setOf('Blissey', 'Natural Cure', 'Heavy-Duty Boots', ['Seismic Toss', 'Soft-Boiled', 'Protect', 'Wish'])] as never),
+    battleSeed: 'sodium,55555555555555555555555555555555', aiSeed: 'sodium,66666666666666666666666666666666',
+    opponent: scripted(['move 1', ...Array(10).fill('move 4')]),
+  });
+  s.start();
+  let v = s.choose('move 1').view;
+  expect(!v.me.team.find(p => p.name === 'Zoroark')!.disguise, 'a hit breaks the Illusion of a Zoroark lead');
+  s.choose('switch 2');
+  v = s.choose('switch 2').view;
+  expect(v.me.team.find(p => p.name === 'Zoroark')!.disguise === 'Pikachu', 'Zoroark comes back disguised as Pikachu');
+  s.choose('move 2');
+  s.choose('switch 2');
+  const reader = aiReader(s);
+  const [zoroark] = reader.named('Zoroark');
+  const [pikachu] = reader.named('Pikachu');
+  expect(zoroark.moveSlots.some(m => m.id === 'darkpulse' && (m.ppUsed as number) > 0), 'the Dark Pulse it used in disguise is filed under the Zoroark the AI knows');
+  expect(!pikachu.moveSlots.some(m => m.id === 'darkpulse'), 'and not under Pikachu');
+  const real = s.sim.sides[0].pokemon.find(p => p.name === 'Zoroark')!;
+  expect(Math.abs(zoroark.hp / zoroark.maxhp - real.hp / real.maxhp) < 0.01, `and so is the HP it showed (${zoroark.hp}/${zoroark.maxhp} vs ${real.hp}/${real.maxhp})`);
+  console.log('a known Zoroark that gives its disguise away and switches out keeps what it showed');
+}
+checkKnownZoroarkSwitchesOut();
+
 // A Zoroark can pose as the lead from the bench, or as the lead it replaces, which the client can't match to it.
 function checkLeadAfterDisguise() {
   const expect = (ok: boolean, what: string) => ok || fail(`lead after a disguise: ${what}`);
