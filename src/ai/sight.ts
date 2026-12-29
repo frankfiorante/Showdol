@@ -74,13 +74,21 @@ function shownLock(real: Pokemon, known: Known) {
   const hiddenCauses = new Set([known.item ? '' : real.getItem().name, known.ability ? '' : real.getAbility().name].filter(Boolean));
   const pinned = real.volatiles.encore?.move ?? ((known.item && real.volatiles.choicelock?.move) || (known.ability && real.abilityState.choiceLock) || '');
   const blocked = blockedByShownEffects(real);
+  // The sim refreshes the slots' flags only at the start of a turn, so between turns (a Disable from this turn, or
+  // one that ended in the residuals before a faint switch) the effect itself is what counts.
+  const stillHolds = (source: string) => {
+    const id = toID(source);
+    if (id === 'gravity') return !!real.battle.field.pseudoWeather.gravity;
+    return !EFFECT_LOCKS.includes(id) || !!real.volatiles[id];
+  };
   return (move: string) => {
     const own = real.moveSlots.find(s => s.id === move);
-    // The sim refreshes the slots' flags only at the start of a turn, but a Disable from this turn already holds.
     return (!!pinned && move !== pinned) || real.volatiles.disable?.move === move || blocked(move) ||
-      (!!own?.disabled && !hiddenCauses.has(own.disabledSource ?? ''));
+      (!!own?.disabled && !hiddenCauses.has(own.disabledSource ?? '') && stillHolds(own.disabledSource ?? ''));
   };
 }
+
+const EFFECT_LOCKS = ['disable', 'encore', 'taunt', 'torment', 'healblock', 'throatchop', 'imprison'];
 
 // The real slots carry the sim's flags only for moves the foe really has, so a guessed move needs the rules applied.
 function blockedByShownEffects(real: Pokemon) {

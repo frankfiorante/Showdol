@@ -397,6 +397,36 @@ function checkDisabledMoves() {
 }
 checkDisabledMoves();
 
+// Disable ends in the residuals, before the faint switch, while the sim's slot flags stay as the turn began.
+function checkEndedDisable() {
+  const expect = (ok: boolean, what: string) => ok || fail(`ended Disable: ${what}`);
+  let atSwitch: {id: string; disabled: boolean | string}[] = [];
+  let stale = false;
+  const aiChoices = ['move 1', 'move 3', 'move 3', 'move 3', 'move 2'];
+  const s = new BattleSession({
+    playerTeam: Teams.pack([setOf('Garchomp', 'Rough Skin', 'Life Orb', ['Earthquake', 'Outrage', 'Stone Edge', 'Splash'])] as never),
+    aiTeam: Teams.pack(['Blissey', 'Chansey'].map(sp => setOf(sp, 'Natural Cure', 'Heavy-Duty Boots', ['Disable', 'Memento', 'Soft-Boiled', 'Protect'])) as never),
+    battleSeed: 'sodium,77777777777777777777777777777777', aiSeed: 'sodium,88888888888888888888888888888888',
+    opponent: {
+      choose: (req, battle) => {
+        if (!req.forceSwitch) return aiChoices.shift() ?? 'move 3';
+        const garchomp = battle.sides[0].active[0];
+        stale = !garchomp.volatiles.disable && !!garchomp.moveSlots.find(m => m.id === 'earthquake')?.disabled;
+        const sight = new Sight(battle.sides[1]);
+        sight.catchUp();
+        atSwitch = sight.foeActive()!.mon.moveSlots;
+        return 'switch 2';
+      },
+    },
+  });
+  s.start();
+  for (let turn = 0; turn < 5 && !atSwitch.length; turn++) s.choose(turn ? 'move 4' : 'move 1');
+  expect(stale, 'the faint switch comes with Disable over and Earthquake still flagged disabled');
+  expect(atSwitch.some(m => m.id === 'earthquake' && !m.disabled), 'the AI expects Earthquake again once the Disable on it has ended');
+  console.log('the AI sees a Disable end in the turn that KOs it');
+}
+checkEndedDisable();
+
 let wins = 0, forfeits = 0, rejected = 0, turns = 0, hintChecks = 0, practice = 0;
 const t0 = performance.now();
 for (let i = 0; i < n; i++) {
