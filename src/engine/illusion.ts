@@ -65,7 +65,13 @@ export class IllusionAwareReader {
       const disguised = !!fainted && this.stintWasDisguise(fainted);
       this.client.add(args as never, kwArgs as never);
       if (fainted && disguised) {
-        this.undoStint(fainted);
+        const zoroark = this.knownIllusion(fainted);
+        if (zoroark) {
+          this.unmask(fainted, zoroark);
+          [zoroark.fainted, zoroark.hp] = [true, 0];
+        } else {
+          this.undoStint(fainted);
+        }
         fainted.fainted = false;
       }
       return;
@@ -97,6 +103,12 @@ export class IllusionAwareReader {
   private zoroarkMayBeHidden(p: ClientPokemon) {
     const {side} = p;
     return side.team.length < side.totalPokemon || side.team.some(q => q !== p && !q.fainted && hasIllusion(q));
+  }
+
+  /** The one Pokémon with Illusion already seen on p's side and still standing, which must be what posed as p. */
+  private knownIllusion(p: ClientPokemon) {
+    const standing = p.side.team.filter(q => q !== p && !q.fainted && hasIllusion(q));
+    return standing.length === 1 ? standing[0] : undefined;
   }
 
   private undoStint(p: ClientPokemon) {

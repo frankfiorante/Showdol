@@ -302,6 +302,20 @@ function checkStintEnds() {
     v = s.choose('move 1').view;
     expect(aiReader(s).named('Pikachu').length === 1 && !!mon(v, 'Pikachu').seenByFoe?.moves.includes('Volt Tackle'), `once ${how}, the AI then sees one Pikachu, with its own moves`);
   }
+
+  s = battle(team(corviknight), foes(['Seismic Toss', 'Toxic', 'Soft-Boiled', 'Protect']), ['move 1', 'move 2', ...Array(30).fill('move 3')]);
+  s.start();
+  v = s.choose('move 1').view;
+  expect(!mon(v, 'Zoroark').disguise, 'a hit breaks the Illusion of a Zoroark lead');
+  s.choose('move 1');
+  s.choose('switch 2');
+  v = s.choose('switch 2').view;
+  expect(mon(v, 'Zoroark').disguise === 'Pikachu', 'Zoroark comes back disguised as Pikachu');
+  for (let turn = 0; v.prompt?.kind !== 'switch' && turn < 30; turn++) v = s.choose('move 2').view;
+  expect(mon(v, 'Zoroark').hp === 0, 'Zoroark faints in disguise to poison and Life Orb');
+  const [knownZoroark] = aiReader(s).named('Zoroark');
+  expect(knownZoroark.fainted && !aiReader(s).named('Pikachu').some(p => p.fainted || p.moveSlots.length),
+    'a Zoroark already seen that faints in disguise is filed as fainted, and its disguise left standing');
   console.log("a disguised Zoroark's stint is undone however it ends, and only then");
 }
 checkStintEnds();
@@ -356,6 +370,28 @@ function checkDisabledMoves() {
 
   slots = guessAfterEarthquake(garchomp('Choice Scarf'), foes('Frisk', harmless));
   expect(slots.every(s => !s.disabled === (s.id === 'earthquake')), 'a foe whose Choice Scarf was Frisked is pictured locked into its move');
+
+  let atSwitch: {id: string; disabled: boolean | string}[] = [];
+  const aiChoices = ['move 2', 'move 1'];
+  const s = new BattleSession({
+    playerTeam: garchomp('Life Orb'),
+    aiTeam: Teams.pack(['Electrode', 'Blissey'].map(sp => setOf(sp, 'Static', 'Heavy-Duty Boots', ['Disable', 'Thunderbolt', 'Protect', 'Soft-Boiled'])) as never),
+    battleSeed: 'sodium,77777777777777777777777777777777', aiSeed: 'sodium,88888888888888888888888888888888',
+    opponent: {
+      choose: (req, battle) => {
+        if (!req.forceSwitch) return aiChoices.shift() ?? 'move 3';
+        const sight = new Sight(battle.sides[1]);
+        sight.catchUp();
+        atSwitch = sight.foeActive()!.mon.moveSlots;
+        return 'switch 2';
+      },
+    },
+  });
+  s.start();
+  s.choose('move 4');
+  s.choose('move 1');
+  expect(atSwitch.some(s => s.id === 'firefang' && s.disabled),
+    'a move Disabled in the turn that KOs the AI is pictured disabled as it picks a replacement');
   console.log('the AI sees which of the foe\'s moves are disabled, unless that gives away its item');
 }
 checkDisabledMoves();

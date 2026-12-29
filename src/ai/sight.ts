@@ -125,7 +125,9 @@ function guess(real: Pokemon, view: ClientPokemon, shown: Seen): Pokemon {
     const used = view.moveSlots.find(s => s.id === slot.id)?.ppUsed;
     slot.pp = Math.max(0, slot.maxpp - (Array.isArray(used) ? used[0] : used ?? 0));
     const own = real.moveSlots.find(s => s.id === slot.id);
-    slot.disabled = (!!pinned && slot.id !== pinned) || (!!own?.disabled && !hiddenCauses.has(own.disabledSource ?? ''));
+    // The sim refreshes the slots' flags only at the start of a turn, but a Disable from this turn already holds.
+    slot.disabled = (!!pinned && slot.id !== pinned) || real.volatiles.disable?.move === slot.id ||
+      (!!own?.disabled && !hiddenCauses.has(own.disabledSource ?? ''));
   }
   const {choicelock: _, ...shownVolatiles} = real.volatiles;
   const changedType = !!real.volatiles.typechange;
