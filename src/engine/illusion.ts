@@ -51,7 +51,11 @@ export class IllusionAwareReader {
       const kept = new Map(side.team.map(p => [p, keep(p)]));
       this.client.add(args as never, kwArgs as never);
       const entered = side.active[0];
-      if (entered) this.before.set(entered, kept.get(entered) ?? null);
+      // The client can't match a Zoroark posing as the Pokémon it replaces to that one, which is still in then, so it
+      // takes it for a new one and drops the real one: the new one takes over what the real one had shown.
+      const dropped = left && entered && left !== entered && !side.team.includes(left) ? left : undefined;
+      if (entered && dropped) this.adopt(entered, dropped, kept.get(dropped)!);
+      if (entered) this.before.set(entered, kept.get(dropped ?? entered) ?? null);
       if (entered && !this.leads.has(side)) {
         this.leads.set(side, entered);
         this.leadStillIn.add(side);
@@ -115,6 +119,13 @@ export class IllusionAwareReader {
   private knownIllusion(p: ClientPokemon) {
     const standing = p.side.team.filter(q => q !== p && !q.fainted && hasIllusion(q));
     return standing.length === 1 ? standing[0] : undefined;
+  }
+
+  private adopt(into: ClientPokemon, from: ClientPokemon, was: Kept) {
+    const {moveSlots, item, itemEffect, lastItem, lastItemEffect} = was;
+    Object.assign(into, {moveSlots: moveSlots.map(s => ({...s})), item, itemEffect, lastItem, lastItemEffect});
+    [into.ability, into.baseAbility] = [from.ability, from.baseAbility];
+    if (this.leads.get(from.side) === from) this.leads.set(from.side, into);
   }
 
   private undoStint(p: ClientPokemon) {

@@ -436,6 +436,7 @@ function checkLeadAfterDisguise() {
   const ai = Teams.pack(['Blissey', 'Chansey'].map(sp => setOf(sp, 'Natural Cure', 'Heavy-Duty Boots', ['Seismic Toss', 'Soft-Boiled', 'Protect', 'Wish'])) as never);
   for (const [how, team, switches] of [
     ['from the bench', [pikachu, zoroark, corviknight], ['switch 3', 'switch 2']],
+    ['as it replaces it', [pikachu, corviknight, zoroark], ['switch 3']],
   ] as const) {
     const s = new BattleSession({
       playerTeam: Teams.pack(team as never), aiTeam: ai,
