@@ -47,6 +47,7 @@ export class Sight {
     const species = known?.speciesForme ?? illusionPoser(stint.shown, new Set(view.side.team.map(p => toID(p.baseSpecies.baseSpecies))));
     if (!species) return undefined;
     const moves = [...new Set([...(known?.moveSlots.filter(s => !s.virtual && s.id !== 'struggle').map(s => s.id) ?? []), ...stint.shown])];
+    const knownPP = known ? ppSpent(known) : {};
     return {
       species: [species],
       seen: {
@@ -60,6 +61,7 @@ export class Sight {
       held: heldItem(stint) ?? (known && heldItem(known)),
       // Random Battles give each species a fixed level, so the disguise's hides nothing.
       level: undefined,
+      ppUsed: Object.fromEntries(moves.map(m => [m, (knownPP[m] ?? 0) + (stint.ppUsed[m] ?? 0)])),
     };
   }
 }
@@ -76,6 +78,10 @@ type ItemsShown = Pick<ClientPokemon, 'item' | 'itemEffect' | 'lastItem'>;
 /** The item it started with, once that's known: one it picked up or was given isn't. */
 function originalItem(p: ItemsShown) {
   return (p.item && OWN_ITEM_EFFECTS.includes(p.itemEffect) ? p.item : p.lastItem) || undefined;
+}
+
+function ppSpent(p: ClientPokemon): Record<string, number> {
+  return Object.fromEntries(p.moveSlots.map(s => [s.id, Array.isArray(s.ppUsed) ? s.ppUsed[0] : s.ppUsed]));
 }
 
 /** The item it holds now, if that's known: '' once it's known to hold none. */
@@ -103,6 +109,8 @@ interface Look {
   held: string | undefined;
   /** Its level as shown, if that's its own. */
   level: number | undefined;
+  /** The PP it has spent on each move. */
+  ppUsed: Record<string, number>;
 }
 
 function asShown(view: ClientPokemon, lead: boolean): Look {
@@ -112,6 +120,7 @@ function asShown(view: ClientPokemon, lead: boolean): Look {
     ability: asOne(view, view.ability),
     held: heldItem(view),
     level: view.level,
+    ppUsed: ppSpent(view),
   };
 }
 
@@ -248,8 +257,7 @@ function guess(real: Pokemon, view: ClientPokemon, look: Look, usedThisStint: st
   const known = {item: look.held !== undefined && toID(look.held) === real.item, ability: toID(look.ability || look.seen.ability) === real.ability};
   const locked = shownLock(real, known, guessedChoiceLock(mon, look, usedThisStint));
   for (const slot of mon.moveSlots) {
-    const used = view.moveSlots.find(s => s.id === slot.id)?.ppUsed;
-    slot.pp = Math.max(0, slot.maxpp - (Array.isArray(used) ? used[0] : used ?? 0));
+    slot.pp = Math.max(0, slot.maxpp - (look.ppUsed[slot.id] ?? 0));
     slot.disabled = locked(slot.id);
   }
   const changedType = !!real.volatiles.typechange;

@@ -462,6 +462,33 @@ function checkLostChoiceItem() {
 }
 checkLostChoiceItem();
 
+// Venusaur's Sludge Bomb is in Zoroark's sets too, but a Zoroark posing as Venusaur hasn't spent its PP.
+function checkPosingPP() {
+  const s = new BattleSession({
+    playerTeam: Teams.pack([
+      setOf('Venusaur', 'Chlorophyll', 'Black Sludge', ['Sludge Bomb', 'Giga Drain', 'Synthesis', 'Leech Seed']),
+      setOf('Corviknight', 'Pressure', 'Leftovers', ['Brave Bird', 'Body Press', 'Roost', 'Defog']),
+      setOf('Zoroark', 'Illusion', 'Life Orb', ['Nasty Plot', 'Dark Pulse', 'Flamethrower', 'Sludge Bomb']),
+    ] as never),
+    aiTeam: Teams.pack([setOf('Blissey', 'Natural Cure', 'Heavy-Duty Boots', ['Soft-Boiled', 'Protect', 'Wish', 'Calm Mind'])] as never),
+    battleSeed: 'sodium,99999999999999999999999999999999', aiSeed: 'sodium,aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    opponent: scripted(Array(10).fill('move 4')),
+  });
+  s.start();
+  for (let i = 0; i < 3; i++) s.choose('move 1');
+  s.choose('switch 3');
+  s.choose('move 2');
+  const sight = new Sight(s.sim.sides[1]);
+  sight.catchUp();
+  const mon = sight.foeActive()!.mon;
+  const sludgeBomb = mon.moveSlots.find(m => m.id === 'sludgebomb');
+  if (mon.species.name !== 'Zoroark' || !sludgeBomb || sludgeBomb.pp !== sludgeBomb.maxpp) {
+    fail(`posing PP: a Zoroark posing as Venusaur is pictured with the Sludge Bomb PP Venusaur spent (${mon.species.name}, ${sludgeBomb?.pp}/${sludgeBomb?.maxpp})`);
+  }
+  console.log("a Zoroark pictured as itself mid-disguise hasn't spent its disguise's PP");
+}
+checkPosingPP();
+
 // A Zoroark can pose as the lead from the bench, or as the lead it replaces, which the client can't match to it.
 function checkLeadAfterDisguise() {
   const expect = (ok: boolean, what: string) => ok || fail(`lead after a disguise: ${what}`);
