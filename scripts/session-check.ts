@@ -218,6 +218,8 @@ function checkImpossibleMoves() {
   expect(pictured().item === 'lifeorb', 'and the Life Orb it showed');
   expect(pictured().species === 'Zoroark' && pictured().types?.join() === 'Dark', `the "Pikachu" that used Dark Pulse is pictured as the Zoroark it is, not ${pictured().species}`);
   expect(pictured().level === 83, `at Random Battles' level for Zoroark, not this test Zoroark's level ${pictured().level}`);
+  const tip = s.view().me.team.find(p => p.name === 'Zoroark')!.seenByFoe;
+  expect(!!tip?.ability && !!tip.item && tip.moves.join() === 'Dark Pulse', `the player's Zoroark shows as seen with Illusion, Life Orb and Dark Pulse, not ${JSON.stringify(tip)}`);
   s.choose('switch 2');
   s.choose('switch 2');
   s.choose('move 1');

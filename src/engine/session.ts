@@ -385,8 +385,11 @@ export class BattleSession {
     };
   }
 
-  // By name, as the AI does: while Illusion holds, what Zoroark does is filed under its disguise until it breaks.
+  // By name, as the AI does: while Illusion holds, what Zoroark does is filed under its disguise until it breaks, or
+  // until the stint shows a move only a Zoroark could have, when the AI pictures Zoroark from what the stint showed.
   private seenByFoe(p: SimPokemon): SeenByFoe | null {
+    const shown = this.foeClient.p1.active[0];
+    if (p.isActive && p.illusion && shown && this.foeReader.disguiseGivenAway(shown)) return this.seenGivenAway(p, shown);
     const known = this.foeClient.p1.team.find(c => c.originalIdent === `p1: ${p.name}`);
     if (!known) return null;
     // Transform copies the AI's own Pokémon's moves and ability.
@@ -395,6 +398,15 @@ export class BattleSession {
     const item = p.item ? toID(itemName(known.item)) === p.item : !!itemName(known.lastItem);
     const moves = p.moveSlots.filter(m => copied || known.moveSlots.some(k => k.id === m.id)).map(m => m.move);
     return {ability, item, moves};
+  }
+
+  private seenGivenAway(zoroark: SimPokemon, disguise: ClientPokemon): SeenByFoe {
+    const stint = this.foeReader.stint(disguise);
+    const known = this.foeReader.knownIllusion(disguise);
+    const moves = zoroark.moveSlots.filter(m => stint.shown.includes(m.id) || known?.moveSlots.some(k => k.id === m.id)).map(m => m.move);
+    const held = stint.item || (!stint.lastItem && known?.item) || '';
+    const lost = stint.lastItem || known?.lastItem;
+    return {ability: true, item: zoroark.item ? toID(itemName(held)) === zoroark.item : !!itemName(lost ?? ''), moves};
   }
 
   private foeSide(): SideView {
