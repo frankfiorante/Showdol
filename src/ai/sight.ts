@@ -2,9 +2,9 @@ import {Battle, Pokemon, Teams, extractChannelMessages, toID, type PRNGSeed, typ
 import {Battle as ClientBattle, type Pokemon as ClientPokemon} from '@pkmn/client';
 import {Protocol} from '@pkmn/protocol';
 import {clientSets, gens} from '@/engine/gens';
-import {IllusionAwareReader, OWN_ITEM_EFFECTS} from '@/engine/illusion';
+import {IllusionAwareReader, OWN_ITEM_EFFECTS, type Stint} from '@/engine/illusion';
 import {FORMAT} from '@/engine/puzzle';
-import {likelySet, onlyIllusionCouldShow, type Seen} from './sets';
+import {illusionPoser, likelySet, onlyIllusionCouldShow, type Seen} from './sets';
 
 /** One side's view of the battle: its own channel of the log, the same as a Showdown player gets. */
 export class Sight {
@@ -33,9 +33,34 @@ export class Sight {
     const real = this.side.foe.active[0];
     const view = this.client[this.side.foe.id as 'p1' | 'p2'].active[0];
     if (!real?.hp || !view) return null;
-    const shown = seen(view, this.reader.isLead(view));
-    const mon = real.transformed ? transformed(real, view, shown) : guess(real, view, shown);
+    const stint = this.reader.stint(view);
+    const mon = real.transformed
+      ? transformed(real, view, seen(view, this.reader.isLead(view)))
+      : guess(real, view, this.posing(view, stint) ?? asShown(view, this.reader.isLead(view)));
     return {mon, sleepAttempts: view.statusState.sleepTurns};
+  }
+
+  /** How it looks once its stint has given away a Zoroark posing as it, as a player would read it then. */
+  private posing(view: ClientPokemon, stint: Stint): Look | undefined {
+    if (!this.reader.disguiseGivenAway(view)) return undefined;
+    const known = this.reader.knownIllusion(view);
+    const species = known?.speciesForme ?? illusionPoser(stint.shown, new Set(view.side.team.map(p => toID(p.baseSpecies.baseSpecies))));
+    if (!species) return undefined;
+    const moves = [...new Set([...(known?.moveSlots.filter(s => !s.virtual && s.id !== 'struggle').map(s => s.id) ?? []), ...stint.shown])];
+    return {
+      species: [species],
+      seen: {
+        moves,
+        ability: 'illusion',
+        item: originalItem(stint) ?? (known && originalItem(known)),
+        teraType: stint.terastallized || known?.terastallized || undefined,
+        lead: this.reader.ledThisStint(view),
+      },
+      ability: 'illusion',
+      held: heldItem(stint) ?? (known && heldItem(known)),
+      // Random Battles give each species a fixed level, so the disguise's hides nothing.
+      level: undefined,
+    };
   }
 }
 
@@ -53,6 +78,12 @@ function originalItem(p: ItemsShown) {
   return (p.item && OWN_ITEM_EFFECTS.includes(p.itemEffect) ? p.item : p.lastItem) || undefined;
 }
 
+/** The item it holds now, if that's known: '' once it's known to hold none. */
+function heldItem(p: ItemsShown) {
+  if (p.item) return p.item;
+  return p.lastItem ? '' : undefined;
+}
+
 function seen(view: ClientPokemon, lead: boolean): Seen {
   return {
     moves: view.moveSlots.filter(s => !s.virtual && s.id !== 'struggle').map(s => s.id),
@@ -60,6 +91,27 @@ function seen(view: ClientPokemon, lead: boolean): Seen {
     item: originalItem(view),
     teraType: view.terastallized || undefined,
     lead,
+  };
+}
+
+/** What a player has to go on: the species it can be, what it has shown, and the ability and item it has now. */
+interface Look {
+  species: string[];
+  seen: Seen;
+  /** Its ability now, once shown. */
+  ability: string;
+  held: string | undefined;
+  /** Its level as shown, if that's its own. */
+  level: number | undefined;
+}
+
+function asShown(view: ClientPokemon, lead: boolean): Look {
+  return {
+    species: [view.speciesForme, view.baseSpeciesForme],
+    seen: seen(view, lead),
+    ability: asOne(view, view.ability),
+    held: heldItem(view),
+    level: view.level,
   };
 }
 
@@ -119,19 +171,13 @@ function shownVolatiles(real: Pokemon, known: Known) {
     .map(([id, state]) => [id, {...state}]));
 }
 
-/** The item it holds now: known, known to be gone, or the likely set's. */
-function heldItem(view: ClientPokemon, likely: string) {
-  if (view.item) return view.item;
-  return view.lastItem ? '' : likely;
-}
-
 // Transform copies the AI's own Pokémon's species, stats, moves and ability, but not the item, HP or Tera type.
 function transformed(real: Pokemon, view: ClientPokemon, shown: Seen): Pokemon {
   const likely = likelySet(view.baseSpeciesForme, shown);
   const known = {item: toID(view.item) === real.item, ability: true};
   const locked = shownLock(real, known);
   const hidden: Record<string | symbol, unknown> = {
-    item: toID(heldItem(view, likely?.item ?? '')),
+    item: toID(heldItem(view) ?? likely?.item ?? ''),
     hp: Math.max(1, Math.round((view.hp / view.maxhp) * real.maxhp)),
     ...(!real.terastallized && {teraType: likely?.teraType ?? real.baseSpecies.types[0]}),
     // Copies, so the sim's handlers record this proxy as their holder in states the real battle never sees.
@@ -156,32 +202,37 @@ function scratchSide() {
   return scratch;
 }
 
-function build(species: string, view: ClientPokemon, real: Pokemon, s: Seen) {
-  const likely = likelySet(species, s);
+function build(species: string, look: Look, view: ClientPokemon, real: Pokemon) {
+  const likely = likelySet(species, look.seen);
   const set = {
     name: real.name,
     species,
-    level: view.level,
+    level: look.level ?? real.level,
     gender: view.gender || 'M',
-    moves: likely?.moves ?? (s.moves.length ? s.moves : ['struggle']),
-    ability: asOne(view, view.ability) || likely?.ability || 'No Ability',
-    item: heldItem(view, likely?.item ?? ''),
-    teraType: s.teraType ?? likely?.teraType ?? real.species.types[0],
+    moves: likely?.moves ?? (look.seen.moves.length ? look.seen.moves : ['struggle']),
+    ability: look.ability || likely?.ability || 'No Ability',
+    item: look.held ?? likely?.item ?? '',
+    teraType: look.seen.teraType ?? likely?.teraType ?? real.species.types[0],
     evs: likely?.evs ?? {hp: 85, atk: 85, def: 85, spa: 85, spd: 85, spe: 85},
     ivs: likely?.ivs ?? {hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31},
   };
   return new Pokemon(set as never, scratchSide());
 }
 
-// The guess supplies everything hidden (moves, item, ability, stats); everything else is what shows on the field.
-function guess(real: Pokemon, view: ClientPokemon, shown: Seen): Pokemon {
-  let mon: Pokemon;
+function buildFirst(look: Look, view: ClientPokemon, real: Pokemon) {
+  const [species, ...fallbacks] = look.species;
   try {
-    mon = build(view.speciesForme, view, real, shown);
-  } catch {
-    mon = build(view.baseSpeciesForme, view, real, shown);
+    return build(species, look, view, real);
+  } catch (e) {
+    if (!fallbacks.length) throw e;
+    return buildFirst({...look, species: fallbacks}, view, real);
   }
-  const known = {item: toID(view.item) === real.item, ability: asOne(view, toID(view.ability || view.baseAbility)) === real.ability};
+}
+
+// The guess supplies everything hidden (moves, item, ability, stats); everything else is what shows on the field.
+function guess(real: Pokemon, view: ClientPokemon, look: Look): Pokemon {
+  const mon = buildFirst(look, view, real);
+  const known = {item: look.held !== undefined && toID(look.held) === real.item, ability: toID(look.ability || look.seen.ability) === real.ability};
   const locked = shownLock(real, known);
   for (const slot of mon.moveSlots) {
     const used = view.moveSlots.find(s => s.id === slot.id)?.ppUsed;

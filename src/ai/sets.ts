@@ -1,5 +1,6 @@
 // The most likely Random Battle set for a Pokémon, given what's been seen of it: a Showdown player can look up
 // the format's sets the same way. The table is sampled from the generator by scripts/gen-sets.ts.
+import {Dex, toID} from '@pkmn/sim';
 import table from '@/data/randbats-sets.json';
 import {lookupBySpecies} from '@/engine/hints';
 
@@ -53,15 +54,28 @@ function canHave(species: string, move: string) {
   return !data || data.movepool.split(' ').includes(move);
 }
 
-const illusionMovepool = new Set(
-  Object.values(known).filter(d => d.sets.some(([, , , , ability]) => ability === 'illusion')).flatMap(d => d.movepool.split(' ')),
-);
+const illusionSpecies = Object.keys(known).filter(id => known[id].sets.some(([, , , , ability]) => ability === 'illusion'));
+const illusionMovepool = new Set(illusionSpecies.flatMap(id => known[id].movepool.split(' ')));
 
 // Movepools keep moves earlier generator versions gave, as an older puzzle's real Pokémon may have a move its
 // species has since lost.
 /** Whether only a Pokémon with Illusion posing as the species could have shown the move. */
 export function onlyIllusionCouldShow(species: string, move: string) {
   return !canHave(species, move) && illusionMovepool.has(move);
+}
+
+/** The likeliest Pokémon with Illusion to have shown the moves, of the species its side hasn't already shown. */
+export function illusionPoser(moves: string[], shownBaseSpecies: Set<string>) {
+  let best: string | undefined;
+  let bestScore = -Infinity;
+  for (const id of illusionSpecies) {
+    const species = Dex.species.get(id);
+    if (shownBaseSpecies.has(toID(species.baseSpecies))) continue;
+    const pool = known[id].movepool.split(' ');
+    const score = moves.filter(m => pool.includes(m)).length * 1e6 + known[id].sets.reduce((sum, [n]) => sum + n, 0);
+    if (score > bestScore) [best, bestScore] = [species.name, score];
+  }
+  return best;
 }
 
 /** Every reveal that doesn't fit a set rules it out, unless nothing fits: then the closest set wins. */
