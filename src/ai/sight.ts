@@ -4,7 +4,7 @@ import {Protocol} from '@pkmn/protocol';
 import {gens} from '@/engine/gens';
 import {IllusionAwareReader} from '@/engine/illusion';
 import {FORMAT} from '@/engine/puzzle';
-import {canHave, likelySet, type Seen} from './sets';
+import {likelySet, onlyIllusionCouldShow, type Seen} from './sets';
 
 /** One side's view of the battle: its own channel of the log, the same as a Showdown player gets. */
 export class Sight {
@@ -14,7 +14,7 @@ export class Sight {
 
   constructor(private readonly side: Side) {
     this.client = new ClientBattle(gens, side.id as never, side.team as never);
-    this.reader = new IllusionAwareReader(this.client, canHave);
+    this.reader = new IllusionAwareReader(this.client, onlyIllusionCouldShow);
   }
 
   catchUp() {
@@ -33,7 +33,8 @@ export class Sight {
     const real = this.side.foe.active[0];
     const view = this.client[this.side.foe.id as 'p1' | 'p2'].active[0];
     if (!real?.hp || !view) return null;
-    const mon = real.transformed ? transformed(real, view) : guess(real, view);
+    const shown = seen(view, this.reader.isLead(view));
+    const mon = real.transformed ? transformed(real, view, shown) : guess(real, view, shown);
     return {mon, sleepAttempts: view.statusState.sleepTurns};
   }
 }
@@ -45,14 +46,14 @@ export interface SeenFoe {
   sleepAttempts: number;
 }
 
-function seen(view: ClientPokemon): Seen {
+function seen(view: ClientPokemon, lead: boolean): Seen {
   const originalItem = view.item && ['', 'found', 'frisked'].includes(view.itemEffect) ? view.item : view.lastItem || undefined;
   return {
     moves: view.moveSlots.filter(s => !s.virtual && s.id !== 'struggle').map(s => s.id),
     ability: view.baseAbility || view.ability || undefined,
     item: originalItem,
     teraType: view.terastallized || undefined,
-    lead: view.side.team[0] === view,
+    lead,
   };
 }
 
@@ -63,8 +64,8 @@ function heldItem(view: ClientPokemon, likely: string) {
 }
 
 // Transform copies the AI's own Pokémon's species, stats, moves and ability, but not the item, HP or Tera type.
-function transformed(real: Pokemon, view: ClientPokemon): Pokemon {
-  const likely = likelySet(view.baseSpeciesForme, seen(view));
+function transformed(real: Pokemon, view: ClientPokemon, shown: Seen): Pokemon {
+  const likely = likelySet(view.baseSpeciesForme, shown);
   const hidden: Record<string | symbol, unknown> = {
     item: toID(heldItem(view, likely?.item ?? '')),
     hp: Math.max(1, Math.round((view.hp / view.maxhp) * real.maxhp)),
@@ -90,8 +91,7 @@ function scratchSide() {
   return scratch;
 }
 
-function build(species: string, view: ClientPokemon, real: Pokemon) {
-  const s = seen(view);
+function build(species: string, view: ClientPokemon, real: Pokemon, s: Seen) {
   const likely = likelySet(species, s);
   const set = {
     name: real.name,
@@ -109,12 +109,12 @@ function build(species: string, view: ClientPokemon, real: Pokemon) {
 }
 
 // The guess supplies everything hidden (moves, item, ability, stats); everything else is what shows on the field.
-function guess(real: Pokemon, view: ClientPokemon): Pokemon {
+function guess(real: Pokemon, view: ClientPokemon, shown: Seen): Pokemon {
   let mon: Pokemon;
   try {
-    mon = build(view.speciesForme, view, real);
+    mon = build(view.speciesForme, view, real, shown);
   } catch {
-    mon = build(view.baseSpeciesForme, view, real);
+    mon = build(view.baseSpeciesForme, view, real, shown);
   }
   for (const slot of mon.moveSlots) {
     const used = view.moveSlots.find(s => s.id === slot.id)?.ppUsed;

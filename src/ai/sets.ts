@@ -48,9 +48,20 @@ function spread(changes = '') {
 }
 
 /** Whether any of the species' Random Battle roles can have the move. Yes for a species not in the table. */
-export function canHave(species: string, move: string) {
+function canHave(species: string, move: string) {
   const data = lookupBySpecies(known, species);
   return !data || data.movepool.split(' ').includes(move);
+}
+
+const illusionMovepool = new Set(
+  Object.values(known).filter(d => d.sets.some(([, , , , ability]) => ability === 'illusion')).flatMap(d => d.movepool.split(' ')),
+);
+
+// Movepools change between generator versions, so a move missing from the species' pool alone can't single out
+// a Zoroark: an older puzzle's real Pokémon may have it.
+/** Whether only a Pokémon with Illusion posing as the species could have shown the move. */
+export function onlyIllusionCouldShow(species: string, move: string) {
+  return !canHave(species, move) && illusionMovepool.has(move);
 }
 
 /** Every reveal that doesn't fit a set rules it out, unless nothing fits: then the closest set wins. */

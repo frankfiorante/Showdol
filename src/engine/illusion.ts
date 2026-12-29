@@ -1,37 +1,45 @@
-import type {Battle as ClientBattle, Pokemon as ClientPokemon} from '@pkmn/client';
+import type {Battle as ClientBattle, Pokemon as ClientPokemon, Side as ClientSide} from '@pkmn/client';
 
-type Kept = Pick<ClientPokemon, 'item' | 'itemEffect' | 'lastItem' | 'lastItemEffect' | 'hp' | 'status' | 'moveSlots'>;
+type Kept = Pick<ClientPokemon, 'item' | 'itemEffect' | 'lastItem' | 'lastItemEffect' | 'hp' | 'status' | 'statusState' | 'moveSlots'>;
 
 const keep = (p: ClientPokemon): Kept => ({
   item: p.item, itemEffect: p.itemEffect, lastItem: p.lastItem, lastItemEffect: p.lastItemEffect, hp: p.hp, status: p.status,
-  moveSlots: p.moveSlots.map(s => ({...s})),
+  statusState: {...p.statusState}, moveSlots: p.moveSlots.map(s => ({...s})),
 });
 
-const blank = (p: ClientPokemon): Kept => ({...keep(p), item: '', itemEffect: '', lastItem: '', lastItemEffect: '', hp: p.maxhp, status: undefined, moveSlots: []});
+const blank = (p: ClientPokemon): Kept => ({
+  ...keep(p), item: '', itemEffect: '', lastItem: '', lastItemEffect: '', hp: p.maxhp, status: undefined,
+  statusState: {sleepTurns: 0, toxicTurns: 0}, moveSlots: [],
+});
 
 const used = (pp: ClientPokemon['moveSlots'][number]['ppUsed']) => (typeof pp === 'number' ? pp : pp[0]);
+
+const hasIllusion = (p: ClientPokemon) => Object.values(p.species.abilities).includes('Illusion');
 
 /**
  * Feeds one side's channel of the log to a client. When an Illusion breaks, the client leaves what Zoroark revealed
  * while disguised on its disguise; this files it under Zoroark and puts the disguise back as it was before.
- * A stint that showed a move its species can't have was a disguised Zoroark too: once it ends, it's undone the same way.
+ * A stint that showed a move only a disguised Zoroark could have was one too: once it ends, it's undone the same way.
  */
 export class IllusionAwareReader {
   /** Each active Pokémon as it was before it switched in, or null if it was new then. */
   private readonly before = new Map<ClientPokemon, Kept | null>();
+  /** Each side's lead, or null once it's known to have been a disguise whose Zoroark hasn't been seen. */
+  private readonly leads = new Map<ClientSide, ClientPokemon | null>();
 
-  constructor(readonly client: ClientBattle, private readonly canHave: (species: string, move: string) => boolean = () => true) {}
+  constructor(readonly client: ClientBattle, private readonly onlyIllusionCouldShow: (species: string, move: string) => boolean = () => false) {}
 
   add(args: string[], kwArgs: Record<string, unknown>) {
     const [cmd, ident] = args;
     const side = /^p[12]/.test(ident ?? '') ? this.client.getSide(ident.slice(0, 2)) : null;
     if (side && (cmd === 'switch' || cmd === 'drag')) {
       const left = side.active[0];
-      if (left && this.stintWasDisguise(left)) Object.assign(left, this.before.get(left) ?? blank(left));
+      if (left && this.stintWasDisguise(left)) this.undoStint(left);
       const kept = new Map(side.team.map(p => [p, keep(p)]));
       this.client.add(args as never, kwArgs as never);
       const entered = side.active[0];
       if (entered) this.before.set(entered, kept.get(entered) ?? null);
+      if (entered && !this.leads.has(side)) this.leads.set(side, entered);
       return;
     }
     if (side && cmd === 'replace') {
@@ -41,16 +49,44 @@ export class IllusionAwareReader {
       if (disguise && real && disguise !== real) this.unmask(disguise, real);
       return;
     }
+    // The sim logs a disguised Zoroark's faint under its disguise's name unless a hit broke the Illusion first.
+    if (side && cmd === 'faint') {
+      const fainted = side.active[0];
+      const disguised = !!fainted && this.stintWasDisguise(fainted);
+      this.client.add(args as never, kwArgs as never);
+      if (fainted && disguised) {
+        this.undoStint(fainted);
+        fainted.fainted = false;
+      }
+      return;
+    }
     this.client.add(args as never, kwArgs as never);
   }
 
+  /** Whether it was its side's first Pokémon in, as far as this side can tell. */
+  isLead(p: ClientPokemon) {
+    return this.leads.get(p.side) === p;
+  }
+
   private stintWasDisguise(p: ClientPokemon) {
+    if (!this.zoroarkMayBeHidden(p)) return false;
     const earlier = this.before.get(p)?.moveSlots ?? [];
     return p.moveSlots.some(slot => {
       if (slot.virtual || slot.id === 'struggle') return false;
       const old = earlier.find(s => s.id === slot.id);
-      return (!old || used(slot.ppUsed) > used(old.ppUsed)) && !this.canHave(p.speciesForme, slot.id);
+      return (!old || used(slot.ppUsed) > used(old.ppUsed)) && this.onlyIllusionCouldShow(p.speciesForme, slot.id);
     });
+  }
+
+  /** Whether p's side may have a Pokémon with Illusion that could be posing as it: unseen, or seen and still standing. */
+  private zoroarkMayBeHidden(p: ClientPokemon) {
+    const {side} = p;
+    return side.team.length < side.totalPokemon || side.team.some(q => q !== p && !q.fainted && hasIllusion(q));
+  }
+
+  private undoStint(p: ClientPokemon) {
+    Object.assign(p, this.before.get(p) ?? blank(p));
+    if (this.leads.get(p.side) === p) this.leads.set(p.side, null);
   }
 
   private unmask(disguise: ClientPokemon, real: ClientPokemon) {
@@ -64,5 +100,6 @@ export class IllusionAwareReader {
     if (disguise.item !== was.item && !real.item) [real.item, real.itemEffect] = [disguise.item, disguise.itemEffect];
     if (disguise.lastItem !== was.lastItem) [real.lastItem, real.lastItemEffect] = [disguise.lastItem, disguise.lastItemEffect];
     Object.assign(disguise, was);
+    if (this.leads.get(disguise.side) === disguise) this.leads.set(disguise.side, real);
   }
 }

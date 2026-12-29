@@ -1,10 +1,15 @@
 import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import {join} from 'node:path';
-import {PRNG, State, Teams, type Battle} from '@pkmn/sim';
+import {PRNG, State, Teams, extractChannelMessages, type Battle} from '@pkmn/sim';
+import {Battle as ClientBattle} from '@pkmn/client';
+import {Protocol} from '@pkmn/protocol';
 import {heuristicOpponent} from '@/ai/heuristic';
 import {Sight} from '@/ai/sight';
 import {BattleSession, ChoiceError, type Opponent, type StepResult} from '@/engine/session';
 import {generateTeams} from '@/engine/practice-teams';
+import {gens} from '@/engine/gens';
+import {IllusionAwareReader} from '@/engine/illusion';
+import {onlyIllusionCouldShow} from '@/ai/sets';
 import {frameField, type BattleView, type Frame, type FrameMon, type PokemonView} from '@/engine/view';
 import type {PuzzleFile} from '@/engine/puzzle';
 
@@ -224,6 +229,71 @@ function checkImpossibleMoves() {
   console.log("what a disguised Zoroark showed leaves the AI's picture once it has switched out");
 }
 checkImpossibleMoves();
+
+/** The AI's channel of the log, read the way its Sight reads it. */
+function aiReader(s: BattleSession) {
+  const reader = new IllusionAwareReader(new ClientBattle(gens, 'p2' as never, s.sim.sides[1].team as never), onlyIllusionCouldShow);
+  for (const line of extractChannelMessages(s.sim.log.join('\n'), [2])[2]) {
+    const {args, kwArgs} = Protocol.parseBattleLine(line);
+    reader.add(args as string[], kwArgs as Record<string, unknown>);
+  }
+  const named = (species: string) => reader.client.p1.team.filter(p => p.speciesForme === species);
+  return {named, isLead: (species: string) => named(species).some(p => reader.isLead(p))};
+}
+
+// Each way a disguised Zoroark's stint can end, and a real Pokémon's stint that must not be mistaken for one.
+function checkStintEnds() {
+  const team = (corviknight: string[]) => Teams.pack([
+    setOf('Zoroark', 'Illusion', 'Life Orb', ['Nasty Plot', 'Dark Pulse', 'Flamethrower', 'Sludge Bomb']),
+    setOf('Corviknight', 'Pressure', 'Leftovers', corviknight),
+    setOf('Pikachu', 'Lightning Rod', 'Light Ball', ['Volt Tackle', 'Surf', 'Knock Off', 'Play Rough']),
+  ] as never);
+  const foes = (moves: string[]) => Teams.pack(['Blissey', 'Chansey'].map(sp => setOf(sp, 'Natural Cure', 'Heavy-Duty Boots', moves)) as never);
+  const battle = (player: string, ai: string, aiChoices: string[] = []) => new BattleSession({
+    playerTeam: player, aiTeam: ai, battleSeed: 'sodium,55555555555555555555555555555555', aiSeed: 'sodium,66666666666666666666666666666666',
+    opponent: scripted(aiChoices),
+  });
+  const mon = (v: BattleView, name: string) => v.me.team.find(p => p.name === name)!;
+  const expect = (ok: boolean, what: string) => ok || fail(`stint ends: ${what}`);
+  const corviknight = ['Brave Bird', 'Body Press', 'Roost', 'Defog'];
+  const harmless = ['Soft-Boiled', 'Protect', 'Wish', 'Calm Mind'];
+
+  let s = battle(team(corviknight), foes(['Toxic', ...harmless.slice(0, 3)]));
+  let v = s.start().view;
+  for (let turn = 0; v.prompt?.kind !== 'switch' && turn < 20; turn++) v = s.choose('move 2').view;
+  expect(mon(v, 'Zoroark').hp === 0, 'Zoroark faints in disguise to poison and Life Orb');
+  const [shown] = aiReader(s).named('Pikachu');
+  expect(!shown.fainted && !shown.item && !shown.status, "a Zoroark fainting in disguise leaves its disguise standing, without its item or poison");
+  s.choose('switch 3');
+  v = s.choose('move 1').view;
+  expect(!!mon(v, 'Pikachu').seenByFoe?.moves.includes('Volt Tackle') && aiReader(s).named('Pikachu').length === 1, 'the AI then sees one Pikachu, with its own moves');
+
+  s = battle(team(corviknight), foes(harmless));
+  s.start();
+  s.choose('move 1');
+  s.choose('switch 2');
+  expect(!aiReader(s).isLead('Pikachu'), "a lead known to have been a disguise isn't the lead");
+
+  s = battle(team(corviknight), foes(['Spore', 'Seismic Toss', 'Protect', 'Wish']), ['move 1', 'move 2']);
+  s.start();
+  s.choose('move 1');
+  v = s.choose('move 1').view;
+  expect(!mon(v, 'Zoroark').disguise, "Zoroark sleeps a turn in disguise, then a hit breaks its Illusion");
+  expect(aiReader(s).isLead('Zoroark') && !aiReader(s).isLead('Pikachu'), 'once its Illusion breaks, a Zoroark lead is the lead');
+  s.choose('switch 3');
+  const sight = new Sight(s.sim.sides[1]);
+  sight.catchUp();
+  expect(sight.foeActive()?.sleepAttempts === 0, "the real Pikachu doesn't inherit the sleep turns of the Zoroark that posed as it");
+
+  s = battle(team(['Iron Head', 'Body Press', 'Roost', 'Defog']), foes(harmless));
+  s.start();
+  s.choose('switch 2');
+  s.choose('move 1');
+  v = s.choose('switch 2').view;
+  expect(!!mon(v, 'Corviknight').seenByFoe?.moves.includes('Iron Head'), "a move outside both its movepool and Zoroark's stays seen");
+  console.log("a disguised Zoroark's stint is undone however it ends, and only then");
+}
+checkStintEnds();
 
 let wins = 0, forfeits = 0, rejected = 0, turns = 0, hintChecks = 0, practice = 0;
 const t0 = performance.now();
