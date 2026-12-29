@@ -645,6 +645,47 @@ function checkPosingAsTerastallized() {
 }
 checkPosingAsTerastallized();
 
+// A Zoroark already seen Terastallizes in disguise, gives itself away and switches out, then comes back disguised
+// with that Tera, which the real Pikachu can't have, and has its Illusion broken.
+function checkKnownZoroarkTerastallized() {
+  const expect = (ok: boolean, what: string) => ok || fail(`known Zoroark Terastallized in disguise: ${what}`);
+  const s = new BattleSession({
+    playerTeam: Teams.pack([
+      setOf('Zoroark', 'Illusion', 'Life Orb', ['Nasty Plot', 'Dark Pulse', 'Flamethrower', 'Sludge Bomb']),
+      setOf('Corviknight', 'Pressure', 'Leftovers', ['Brave Bird', 'Body Press', 'Roost', 'Defog']),
+      setOf('Pikachu', 'Lightning Rod', 'Light Ball', ['Volt Tackle', 'Surf', 'Knock Off', 'Play Rough']),
+    ] as never),
+    aiTeam: Teams.pack([setOf('Blissey', 'Natural Cure', 'Heavy-Duty Boots', ['Seismic Toss', 'Soft-Boiled', 'Protect', 'Calm Mind'])] as never),
+    battleSeed: 'sodium,55555555555555555555555555555555', aiSeed: 'sodium,66666666666666666666666666666666',
+    opponent: scripted(['move 1', ...Array(5).fill('move 4'), 'move 1', ...Array(5).fill('move 4')]),
+  });
+  s.start();
+  let v = s.choose('move 1').view;
+  expect(!v.me.team.find(p => p.name === 'Zoroark')!.disguise, 'a hit breaks the Illusion of a Zoroark lead');
+  s.choose('switch 2');
+  v = s.choose('switch 2').view;
+  expect(v.me.team.find(p => p.name === 'Zoroark')!.disguise === 'Pikachu', 'Zoroark comes back disguised as Pikachu');
+  s.choose('move 2 terastallize');
+  s.choose('switch 2');
+  let reader = aiReader(s);
+  expect(reader.named('Zoroark').length === 1 && reader.named('Zoroark')[0].terastallized === 'Dark', 'the known Zoroark is filed as Terastallized');
+  v = s.choose('switch 2').view;
+  expect(v.me.team.find(p => p.name === 'Zoroark')!.disguise === 'Pikachu', 'Zoroark comes back disguised as Pikachu, with its Tera');
+  reader = aiReader(s);
+  expect(reader.named('Pikachu').length === 1, 'the AI sees one Pikachu, not a second one the client took the disguise for');
+  const sight = new Sight(s.sim.sides[1]);
+  sight.catchUp();
+  expect(sight.foeActive()!.mon.species.name === 'Zoroark', 'the Terastallized "Pikachu" is pictured as the Zoroark it is');
+  v = s.choose('move 1').view;
+  expect(!v.me.team.find(p => p.name === 'Zoroark')!.disguise, 'a hit breaks its Illusion again');
+  reader = aiReader(s);
+  expect(reader.named('Zoroark').length === 1 && reader.named('Zoroark')[0].moveSlots.some(m => m.id === 'darkpulse'),
+    'the AI still sees one Zoroark, with the Dark Pulse it showed');
+  expect(reader.named('Pikachu').length === 1 && !reader.named('Pikachu')[0].terastallized, 'and one Pikachu, which never Terastallized');
+  console.log('a known Zoroark that Terastallizes in disguise stays one Pokémon to the AI');
+}
+checkKnownZoroarkTerastallized();
+
 // A Zoroark can pose as the lead from the bench, or as the lead it replaces, which the client can't match to it.
 function checkLeadAfterDisguise() {
   const expect = (ok: boolean, what: string) => ok || fail(`lead after a disguise: ${what}`);
