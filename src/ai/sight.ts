@@ -14,7 +14,7 @@ export class Sight {
 
   constructor(private readonly side: Side) {
     this.client = new ClientBattle(gens, side.id as never, side.team as never);
-    this.reader = new IllusionAwareReader(this.client);
+    this.reader = new IllusionAwareReader(this.client, canHave);
   }
 
   catchUp() {
@@ -33,7 +33,7 @@ export class Sight {
     const real = this.side.foe.active[0];
     const view = this.client[this.side.foe.id as 'p1' | 'p2'].active[0];
     if (!real?.hp || !view) return null;
-    const mon = real.transformed ? transformed(real, view) : guess(real, view, this.reader.movesSinceSwitchIn(view));
+    const mon = real.transformed ? transformed(real, view) : guess(real, view);
     return {mon, sleepAttempts: view.statusState.sleepTurns};
   }
 }
@@ -45,13 +45,10 @@ export interface SeenFoe {
   sleepAttempts: number;
 }
 
-// A move its species can't have came from a disguised Zoroark. It counts only if shown since this switch-in,
-// while that Zoroark may still be the one in.
-function seen(view: ClientPokemon, recent?: Set<string>): Seen {
+function seen(view: ClientPokemon): Seen {
   const originalItem = view.item && ['', 'found', 'frisked'].includes(view.itemEffect) ? view.item : view.lastItem || undefined;
-  const own = (id: string) => !recent || recent.has(id) || canHave(view.speciesForme, id);
   return {
-    moves: view.moveSlots.filter(s => !s.virtual && s.id !== 'struggle' && own(s.id)).map(s => s.id),
+    moves: view.moveSlots.filter(s => !s.virtual && s.id !== 'struggle').map(s => s.id),
     ability: view.baseAbility || view.ability || undefined,
     item: originalItem,
     teraType: view.terastallized || undefined,
@@ -92,8 +89,8 @@ function scratchSide() {
   return scratch;
 }
 
-function build(species: string, view: ClientPokemon, real: Pokemon, recent: Set<string>) {
-  const s = seen(view, recent);
+function build(species: string, view: ClientPokemon, real: Pokemon) {
+  const s = seen(view);
   const likely = likelySet(species, s);
   const set = {
     name: real.name,
@@ -111,12 +108,12 @@ function build(species: string, view: ClientPokemon, real: Pokemon, recent: Set<
 }
 
 // The guess supplies everything hidden (moves, item, ability, stats); everything else is what shows on the field.
-function guess(real: Pokemon, view: ClientPokemon, recent: Set<string>): Pokemon {
+function guess(real: Pokemon, view: ClientPokemon): Pokemon {
   let mon: Pokemon;
   try {
-    mon = build(view.speciesForme, view, real, recent);
+    mon = build(view.speciesForme, view, real);
   } catch {
-    mon = build(view.baseSpeciesForme, view, real, recent);
+    mon = build(view.baseSpeciesForme, view, real);
   }
   for (const slot of mon.moveSlots) {
     const used = view.moveSlots.find(s => s.id === slot.id)?.ppUsed;

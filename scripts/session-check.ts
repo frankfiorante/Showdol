@@ -188,9 +188,10 @@ function checkDisguises() {
 checkDisguises();
 
 // A move Pikachu can't have, shown by a Zoroark posing as it, stays in the AI's picture only while that Zoroark may be in.
+// Once it's out, nothing it showed in that stint counts for Pikachu: not its moves, and not its item.
 function checkImpossibleMoves() {
   const player = Teams.pack([
-    setOf('Zoroark', 'Illusion', 'Expert Belt', ['Dark Pulse', 'Flamethrower', 'Nasty Plot', 'Sludge Bomb']),
+    setOf('Zoroark', 'Illusion', 'Life Orb', ['Dark Pulse', 'Flamethrower', 'Nasty Plot', 'Sludge Bomb']),
     setOf('Corviknight', 'Pressure', 'Leftovers', ['Brave Bird', 'Body Press', 'Roost', 'Defog']),
     setOf('Pikachu', 'Lightning Rod', 'Light Ball', ['Volt Tackle', 'Surf', 'Knock Off', 'Play Rough']),
   ] as never);
@@ -202,18 +203,25 @@ function checkImpossibleMoves() {
   const pictured = () => {
     const sight = new Sight(s.sim.sides[1]);
     sight.catchUp();
-    return sight.foeActive()?.mon.moveSlots.map(m => m.id as string) ?? [];
+    const mon = sight.foeActive()?.mon;
+    return {moves: mon?.moveSlots.map(m => m.id as string) ?? [], item: mon?.item};
   };
   const expect = (ok: boolean, what: string) => ok || fail(`impossible moves: ${what}`);
   s.start();
   s.choose('move 1');
-  expect(pictured().includes('darkpulse'), 'the AI expects Dark Pulse from the "Pikachu" that just used it');
+  expect(pictured().moves.includes('darkpulse'), 'the AI expects Dark Pulse from the "Pikachu" that just used it');
+  expect(pictured().item === 'lifeorb', 'and the Life Orb it showed');
+  s.choose('switch 2');
+  s.choose('switch 2');
+  s.choose('move 1');
+  expect(pictured().moves.includes('darkpulse'), 'the AI expects Dark Pulse again from the "Pikachu" that used it again');
   s.choose('switch 2');
   s.choose('switch 3');
   for (let i = 1; i <= 4; i++) s.choose(`move ${i}`);
   const real = pictured();
-  expect(!real.includes('darkpulse') && real.length === 4, `the real Pikachu is pictured with its own 4 moves, not ${real}`);
-  console.log("moves a disguised Zoroark showed leave the AI's picture once it has switched out");
+  expect(!real.moves.includes('darkpulse') && real.moves.length === 4, `the real Pikachu is pictured with its own 4 moves, not ${real.moves}`);
+  expect(real.item !== 'lifeorb', "the real Pikachu isn't pictured with the Life Orb Zoroark showed");
+  console.log("what a disguised Zoroark showed leaves the AI's picture once it has switched out");
 }
 checkImpossibleMoves();
 
