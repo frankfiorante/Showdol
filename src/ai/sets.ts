@@ -5,6 +5,8 @@ import table from '@/data/randbats-sets.json';
 import {lookupBySpecies} from '@/engine/hints';
 
 export interface KnownSpecies {
+  /** The level Random Battles give it. */
+  level: number;
   /** Each role's Tera types, by how often the generator picked them. */
   tera: Record<string, Record<string, number>>;
   /**
@@ -78,6 +80,11 @@ export function illusionPoser(moves: string[], shownBaseSpecies: Set<string>) {
     if (score > bestScore) [best, bestScore] = [species.name, score];
   }
   return best;
+}
+
+/** The level Random Battles give the species, if it's in them. */
+export function randbatsLevel(species: string) {
+  return lookupBySpecies(known, species)?.level;
 }
 
 const CHOICE_LOCKS = ['choiceband', 'choicescarf', 'choicespecs', 'gorillatactics'];

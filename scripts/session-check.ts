@@ -209,7 +209,7 @@ function checkImpossibleMoves() {
     const sight = new Sight(s.sim.sides[1]);
     sight.catchUp();
     const mon = sight.foeActive()?.mon;
-    return {moves: mon?.moveSlots.map(m => m.id as string) ?? [], item: mon?.item, species: mon?.species.name, types: mon?.getTypes()};
+    return {moves: mon?.moveSlots.map(m => m.id as string) ?? [], item: mon?.item, species: mon?.species.name, types: mon?.getTypes(), level: mon?.level};
   };
   const expect = (ok: boolean, what: string) => ok || fail(`impossible moves: ${what}`);
   s.start();
@@ -217,6 +217,7 @@ function checkImpossibleMoves() {
   expect(pictured().moves.includes('darkpulse'), 'the AI expects Dark Pulse from the "Pikachu" that just used it');
   expect(pictured().item === 'lifeorb', 'and the Life Orb it showed');
   expect(pictured().species === 'Zoroark' && pictured().types?.join() === 'Dark', `the "Pikachu" that used Dark Pulse is pictured as the Zoroark it is, not ${pictured().species}`);
+  expect(pictured().level === 83, `at Random Battles' level for Zoroark, not this test Zoroark's level ${pictured().level}`);
   s.choose('switch 2');
   s.choose('switch 2');
   s.choose('move 1');

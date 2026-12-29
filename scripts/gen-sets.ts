@@ -6,6 +6,7 @@ import {FORMAT} from '@/engine/puzzle';
 import type {KnownSets, KnownSpecies} from '@/ai/sets';
 
 interface RoleSets {
+  level: number;
   sets: {movepool: string[]}[];
 }
 
@@ -81,7 +82,7 @@ for (const id of Object.keys(generator.randomSets).sort()) {
     ...generator.randomSets[id].sets.flatMap(s => s.movepool.map(toID)),
     ...(previous[id]?.movepool.split(' ') ?? []),
   ])].sort().join(' ');
-  out[id] = {tera, sets, movepool};
+  out[id] = {level: generator.randomSets[id].level, tera, sets, movepool};
 }
 
 writeFileSync(file, JSON.stringify(out) + '\n');

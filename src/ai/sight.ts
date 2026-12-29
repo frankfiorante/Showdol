@@ -4,7 +4,7 @@ import {Protocol} from '@pkmn/protocol';
 import {clientSets, gens} from '@/engine/gens';
 import {IllusionAwareReader, OWN_ITEM_EFFECTS, type Stint} from '@/engine/illusion';
 import {FORMAT} from '@/engine/puzzle';
-import {illusionPoser, likelySet, onlyIllusionCouldShow, type Seen} from './sets';
+import {illusionPoser, likelySet, onlyIllusionCouldShow, randbatsLevel, type Seen} from './sets';
 
 /** One side's view of the battle: its own channel of the log, the same as a Showdown player gets. */
 export class Sight {
@@ -59,8 +59,7 @@ export class Sight {
       },
       ability: 'illusion',
       held: heldItem(stint) ?? (known && heldItem(known)),
-      // Random Battles give each species a fixed level, so the disguise's hides nothing.
-      level: undefined,
+      level: known?.level ?? randbatsLevel(species),
       ppUsed: Object.fromEntries(moves.map(m => [m, (knownPP[m] ?? 0) + (stint.ppUsed[m] ?? 0)])),
     };
   }
@@ -107,7 +106,7 @@ interface Look {
   /** Its ability now, once shown. */
   ability: string;
   held: string | undefined;
-  /** Its level as shown, if that's its own. */
+  /** Its level, as shown or as Random Battles give its species. */
   level: number | undefined;
   /** The PP it has spent on each move. */
   ppUsed: Record<string, number>;
@@ -223,7 +222,7 @@ function build(species: string, look: Look, view: ClientPokemon, real: Pokemon) 
   const set = {
     name: real.name,
     species,
-    level: look.level ?? real.level,
+    level: look.level ?? view.level,
     gender: view.gender || 'M',
     moves: likely?.moves ?? (look.seen.moves.length ? look.seen.moves : ['struggle']),
     ability: look.ability || likely?.ability || 'No Ability',
