@@ -555,6 +555,9 @@ function checkPosingRestoredPP() {
   expect(mon.species.name === 'Zoroark', `the "Venusaur" that used Dark Pulse is pictured as Zoroark, not ${mon.species.name}`);
   const sludgeBomb = mon.moveSlots.find(m => m.id === 'sludgebomb');
   expect(sludgeBomb?.pp === sludgeBomb!.maxpp - 1, `the Zoroark is pictured with the one Sludge Bomb it used since Lunar Dance, not ${sludgeBomb?.pp}/${sludgeBomb?.maxpp}`);
+  s.choose('switch 2');
+  const filed = aiReader(s).named('Zoroark')[0].moveSlots.find(m => m.id === 'sludgebomb');
+  expect(filed?.ppUsed === 1, `once it switches out, the known Zoroark is filed with that one Sludge Bomb, not ${JSON.stringify(filed)}`);
   console.log('PP restored to a disguised Zoroark leaves what it spends after counted as its own');
 }
 checkPosingRestoredPP();

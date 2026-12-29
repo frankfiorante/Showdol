@@ -255,11 +255,11 @@ export class IllusionAwareReader {
 
   private unmask(disguise: ClientPokemon, real: ClientPokemon) {
     const was = this.before.get(disguise) ?? blank(disguise);
+    const spent = this.spent.get(disguise) ?? {};
     for (const slot of disguise.moveSlots) {
       if (slot.virtual) continue;
-      const old = was.moveSlots.find(s => s.id === slot.id);
-      const extra = used(slot.ppUsed) - (old ? used(old.ppUsed) : 0);
-      if (!old || extra > 0) real.rememberMove(slot.name, extra);
+      const extra = spent[slot.id] ?? 0;
+      if (!was.moveSlots.some(s => s.id === slot.id) || extra > 0) real.rememberMove(slot.name, extra);
     }
     const shown = this.itemsShown.get(disguise) ?? {};
     if (shown.item && !real.item) [real.item, real.itemEffect] = [shown.item, shown.itemEffect ?? ''];
