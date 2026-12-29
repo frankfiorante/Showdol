@@ -16,6 +16,7 @@ import {
 import {decisionSeed, type Opponent} from './opponent';
 import {heuristicOpponent} from '@/ai/heuristic';
 import {onlyIllusionCouldShow} from '@/ai/sets';
+import {asOne} from '@/ai/sight';
 import type {
   BattleResult, BattleView, ConditionView, Frame, FrameMon, MoveOption, PokemonView, Prompt, SeenByFoe, SideView,
   SpeedEstimate, SwitchOption, TurnEvent, TurnEventKind,
@@ -277,7 +278,7 @@ export class BattleSession {
     const used = this.usedMoves.shift();
     if (!used) return {type: '???', category: 'Status'};
     const user = this.client.getPokemon(ident as never);
-    const unknownAbility = !!user && ident.startsWith('p2') && !abilityName(user.ability, user.speciesForme);
+    const unknownAbility = !!user && ident.startsWith('p2') && !abilityName(user, user.ability);
     return unknownAbility && used.withoutAbility ? used.withoutAbility : used.typing;
   }
 
@@ -390,7 +391,7 @@ export class BattleSession {
     if (!known) return null;
     // Transform copies the AI's own Pokémon's moves and ability.
     const copied = p.transformed;
-    const ability = copied || [known.ability, known.baseAbility].some(a => toID(abilityName(a)) === p.ability);
+    const ability = copied || [known.ability, known.baseAbility].some(a => toID(abilityName(known, a)) === p.ability);
     const item = p.item ? toID(itemName(known.item)) === p.item : !!itemName(known.lastItem);
     const moves = p.moveSlots.filter(m => copied || known.moveSlots.some(k => k.id === m.id)).map(m => m.move);
     return {ability, item, moves};
@@ -399,7 +400,7 @@ export class BattleSession {
   private foeSide(): SideView {
     const side = this.client.p2;
     const toView = (p: ClientPokemon): PokemonView => {
-      const ability = abilityName(p.ability, p.speciesForme);
+      const ability = abilityName(p, p.ability);
       const item = itemName(p.item);
       const isActive = side.active.includes(p);
       // The client never clears Transform from a Pokémon that fainted transformed, so it would
@@ -522,7 +523,7 @@ export class BattleSession {
   private foeActiveAbility(): string | undefined {
     const p = this.client.p2.active[0];
     if (!p || p.fainted || p.volatiles.gastroacid) return undefined;
-    const known = abilityName(p.ability, p.speciesForme);
+    const known = abilityName(p, p.ability);
     if (known) return toID(known);
     const possible = p.volatiles.transform ? undefined : speciesAbilities(p.speciesForme);
     return possible?.length === 1 ? toID(possible[0]) : undefined;
@@ -727,14 +728,9 @@ function lostItem(p: ClientPokemon) {
   return name && `${name} (${p.lastItemEffect || 'lost'})`;
 }
 
-// As One announces itself, then acts as Unnerve and Chilling or Grim Neigh, and the client keeps the last
-// name it saw.
-const AS_ONE: Record<string, string> = {'Calyrex-Ice': 'As One (Glastrier)', 'Calyrex-Shadow': 'As One (Spectrier)'};
-
-function abilityName(id: string, species?: string) {
+function abilityName(view: ClientPokemon, id: string) {
   if (!id) return undefined;
-  if (species && AS_ONE[species]) return AS_ONE[species];
-  const plain = Dex.abilities.get(id);
+  const plain = Dex.abilities.get(asOne(view, id));
   if (plain.exists) return plain.name;
   const stripped = Dex.abilities.get(id.replace(/^ability/, ''));
   return stripped.exists ? stripped.name : undefined;

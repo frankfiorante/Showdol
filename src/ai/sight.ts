@@ -58,7 +58,7 @@ function seen(view: ClientPokemon, lead: boolean): Seen {
 }
 
 // As One announces itself as plain As One, then as Unnerve and its Neigh, and the client keeps the last name it saw.
-function asOne(view: ClientPokemon, ability: string) {
+export function asOne(view: ClientPokemon, ability: string) {
   const own = Object.values(view.species.abilities).map(toID).find(a => a.startsWith('asone'));
   return own && ['asone', 'unnerve', 'chillingneigh', 'grimneigh'].includes(ability) ? own : ability;
 }
