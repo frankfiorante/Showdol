@@ -2,7 +2,7 @@ import {Battle, Pokemon, Teams, extractChannelMessages, toID, type PRNGSeed, typ
 import {Battle as ClientBattle, type Pokemon as ClientPokemon} from '@pkmn/client';
 import {Protocol} from '@pkmn/protocol';
 import {clientSets, gens} from '@/engine/gens';
-import {IllusionAwareReader} from '@/engine/illusion';
+import {IllusionAwareReader, OWN_ITEM_EFFECTS} from '@/engine/illusion';
 import {FORMAT} from '@/engine/puzzle';
 import {likelySet, onlyIllusionCouldShow, type Seen} from './sets';
 
@@ -46,12 +46,18 @@ export interface SeenFoe {
   sleepAttempts: number;
 }
 
+type ItemsShown = Pick<ClientPokemon, 'item' | 'itemEffect' | 'lastItem'>;
+
+/** The item it started with, once that's known: one it picked up or was given isn't. */
+function originalItem(p: ItemsShown) {
+  return (p.item && OWN_ITEM_EFFECTS.includes(p.itemEffect) ? p.item : p.lastItem) || undefined;
+}
+
 function seen(view: ClientPokemon, lead: boolean): Seen {
-  const originalItem = view.item && ['', 'found', 'frisked'].includes(view.itemEffect) ? view.item : view.lastItem || undefined;
   return {
     moves: view.moveSlots.filter(s => !s.virtual && s.id !== 'struggle').map(s => s.id),
     ability: asOne(view, view.baseAbility || view.ability) || undefined,
-    item: originalItem,
+    item: originalItem(view),
     teraType: view.terastallized || undefined,
     lead,
   };

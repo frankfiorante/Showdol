@@ -459,6 +459,21 @@ function checkLeadAfterDisguise() {
 }
 checkLeadAfterDisguise();
 
+function checkTrickedItem() {
+  const s = new BattleSession({
+    playerTeam: Teams.pack([setOf('Entei', 'Inner Focus', 'Choice Band', ['Flare Blitz', 'Extreme Speed', 'Sacred Fire', 'Stomping Tantrum'])] as never),
+    aiTeam: Teams.pack([setOf('Garganacl', 'Purifying Salt', 'Leftovers', ['Trick', 'Recover', 'Iron Defense', 'Wish'])] as never),
+    battleSeed: 'sodium,99999999999999999999999999999999', aiSeed: 'sodium,aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    opponent: scripted(['move 1']),
+  });
+  s.start();
+  s.choose('move 1');
+  const [entei] = aiReader(s).named('Entei');
+  if (entei.item !== 'leftovers' || entei.lastItem !== 'choiceband') fail('tricked item: a foe that Trick takes an item from is known to have started with it');
+  console.log('a foe that Trick takes an item from is known to have started with it');
+}
+checkTrickedItem();
+
 let wins = 0, forfeits = 0, rejected = 0, turns = 0, hintChecks = 0, practice = 0;
 const t0 = performance.now();
 for (let i = 0; i < n; i++) {

@@ -19,9 +19,17 @@ const blank = (p: ClientPokemon): Kept => ({
   terastallized: undefined, details: withoutTera(p.details), searchid: withoutTera(p.searchid),
 });
 
+/** How the client marks an item a Pokémon shows that it started with. Not "found", which Pickup gives another's item. */
+export const OWN_ITEM_EFFECTS = ['', 'frisked', 'harvested'];
+
+/** Whether what it holds, if anything is known, is the item it started with. */
+const holdsOwnItem = (p: ClientPokemon) => !p.lastItem && (!p.item || OWN_ITEM_EFFECTS.includes(p.itemEffect));
+
 const used = (pp: ClientPokemon['moveSlots'][number]['ppUsed']) => (typeof pp === 'number' ? pp : pp[0]);
 
 const hasIllusion = (p: ClientPokemon) => Object.values(p.species.abilities).includes('Illusion');
+
+const SWAPS = ['move: Trick', 'move: Switcheroo'];
 
 /**
  * Feeds one side's channel of the log to a client. When an Illusion breaks, the client leaves what Zoroark revealed
@@ -35,6 +43,8 @@ export class IllusionAwareReader {
   private readonly leads = new Map<ClientSide, ClientPokemon | null>();
   /** Sides whose lead hasn't switched out yet, so a disguise undone now was the lead's. */
   private readonly leadStillIn = new Set<ClientSide>();
+  /** At a Trick or Switcheroo, the active Pokémon that held their own items, so what each gives is its own. */
+  private swappers = new Set<ClientPokemon>();
 
   constructor(readonly client: ClientBattle, private readonly onlyIllusionCouldShow: (species: string, move: string) => boolean = () => false) {}
 
@@ -67,6 +77,16 @@ export class IllusionAwareReader {
       this.client.add(args as never, kwArgs as never);
       const real = side.active[0];
       if (disguise && real && disguise !== real) this.unmask(disguise, real);
+      return;
+    }
+    if (cmd === '-activate' && SWAPS.includes(args[2])) {
+      this.swappers = new Set([this.client.p1.active[0], this.client.p2.active[0]].filter(p => !!p && holdsOwnItem(p)) as ClientPokemon[]);
+    }
+    // The client forgets what a Pokémon gave away in a swap, though the one it went to shows it.
+    if (side && cmd === '-item' && SWAPS.includes(kwArgs.from as string)) {
+      const giver = side.foe.active[0];
+      this.client.add(args as never, kwArgs as never);
+      if (giver && this.swappers.has(giver) && !giver.lastItem) [giver.lastItem, giver.lastItemEffect] = [side.active[0]!.item, 'given away'];
       return;
     }
     // The sim logs a disguised Zoroark's faint under its disguise's name unless a hit broke the Illusion first.
