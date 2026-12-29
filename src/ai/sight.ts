@@ -116,11 +116,16 @@ function guess(real: Pokemon, view: ClientPokemon, shown: Seen): Pokemon {
   } catch {
     mon = build(view.baseSpeciesForme, view, real, shown);
   }
+  const itemKnown = toID(view.item) === real.item;
+  const abilityKnown = toID(view.ability || view.baseAbility) === real.ability;
+  // Choice items, Assault Vest and Gorilla Tactics disable moves too, which would give away an unrevealed one.
+  const hiddenCauses = new Set([itemKnown ? '' : real.getItem().name, abilityKnown ? '' : real.getAbility().name].filter(Boolean));
+  const pinned = real.volatiles.encore?.move ?? ((itemKnown && real.volatiles.choicelock?.move) || (abilityKnown && real.abilityState.choiceLock) || '');
   for (const slot of mon.moveSlots) {
     const used = view.moveSlots.find(s => s.id === slot.id)?.ppUsed;
     slot.pp = Math.max(0, slot.maxpp - (Array.isArray(used) ? used[0] : used ?? 0));
-    const encore = real.volatiles.encore?.move;
-    slot.disabled = (!!encore && slot.id !== encore) || real.volatiles.disable?.move === slot.id;
+    const own = real.moveSlots.find(s => s.id === slot.id);
+    slot.disabled = (!!pinned && slot.id !== pinned) || (!!own?.disabled && !hiddenCauses.has(own.disabledSource ?? ''));
   }
   const {choicelock: _, ...shownVolatiles} = real.volatiles;
   const changedType = !!real.volatiles.typechange;

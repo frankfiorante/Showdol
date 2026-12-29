@@ -306,6 +306,60 @@ function checkStintEnds() {
 }
 checkStintEnds();
 
+function checkRevivedDisguise() {
+  const player = Teams.pack([
+    setOf('Zoroark', 'Illusion', 'Life Orb', ['Dark Pulse', 'Flamethrower', 'Sludge Bomb', 'U-turn']),
+    setOf('Pawmot', 'Volt Absorb', 'Leftovers', ['Revival Blessing', 'Double Shock', 'Close Combat', 'Ice Punch']),
+  ] as never);
+  const ai = Teams.pack(['Blissey', 'Chansey'].map(sp => setOf(sp, 'Natural Cure', 'Heavy-Duty Boots', ['Toxic', 'Soft-Boiled', 'Protect', 'Wish'])) as never);
+  const s = new BattleSession({
+    playerTeam: player, aiTeam: ai, battleSeed: 'sodium,55555555555555555555555555555555', aiSeed: 'sodium,66666666666666666666666666666666',
+    opponent: scripted([]),
+  });
+  const expect = (ok: boolean, what: string) => ok || fail(`revived disguise: ${what}`);
+  let v = s.start().view;
+  for (let turn = 0; v.prompt?.kind !== 'switch' && turn < 30; turn++) v = s.choose('move 1').view;
+  expect(v.me.team.find(p => p.name === 'Zoroark')!.hp === 0, 'Zoroark faints in disguise to poison and Life Orb');
+  s.choose('switch 2');
+  s.choose('move 1');
+  v = s.choose('switch 2').view;
+  expect(v.me.team.find(p => p.name === 'Zoroark')!.hp > 0, 'Revival Blessing brings back a Zoroark the AI never saw');
+  console.log('reviving a Zoroark that fainted in disguise keeps the battle going');
+}
+checkRevivedDisguise();
+
+function checkDisabledMoves() {
+  const garchomp = (item: string) => Teams.pack([
+    setOf('Garchomp', 'Rough Skin', item, ['Earthquake', 'Outrage', 'Stone Edge', 'Fire Fang']),
+    setOf('Corviknight', 'Pressure', 'Leftovers', ['Brave Bird', 'Body Press', 'Roost', 'Defog']),
+  ] as never);
+  const foes = (ability: string, moves: string[]) => Teams.pack(['Blissey', 'Chansey'].map(sp => setOf(sp, ability, 'Heavy-Duty Boots', moves)) as never);
+  const guessAfterEarthquake = (player: string, ai: string) => {
+    const s = new BattleSession({
+      playerTeam: player, aiTeam: ai, battleSeed: 'sodium,77777777777777777777777777777777', aiSeed: 'sodium,88888888888888888888888888888888',
+      opponent: scripted(['move 1']),
+    });
+    s.start();
+    s.choose('move 1');
+    const sight = new Sight(s.sim.sides[1]);
+    sight.catchUp();
+    return sight.foeActive()!.mon.moveSlots;
+  };
+  const expect = (ok: boolean, what: string) => ok || fail(`disabled moves: ${what}`);
+  const harmless = ['Soft-Boiled', 'Protect', 'Wish'];
+
+  let slots = guessAfterEarthquake(garchomp('Life Orb'), foes('Natural Cure', ['Torment', ...harmless]));
+  expect(slots.some(s => s.id === 'earthquake' && s.disabled), 'a Tormented foe is pictured unable to repeat its move');
+
+  slots = guessAfterEarthquake(garchomp('Choice Scarf'), foes('Natural Cure', harmless));
+  expect(slots.every(s => !s.disabled), "a Choice lock doesn't show while the item is hidden");
+
+  slots = guessAfterEarthquake(garchomp('Choice Scarf'), foes('Frisk', harmless));
+  expect(slots.every(s => !s.disabled === (s.id === 'earthquake')), 'a foe whose Choice Scarf was Frisked is pictured locked into its move');
+  console.log('the AI sees which of the foe\'s moves are disabled, unless that gives away its item');
+}
+checkDisabledMoves();
+
 let wins = 0, forfeits = 0, rejected = 0, turns = 0, hintChecks = 0, practice = 0;
 const t0 = performance.now();
 for (let i = 0; i < n; i++) {

@@ -37,6 +37,9 @@ export class IllusionAwareReader {
   constructor(readonly client: ClientBattle, private readonly onlyIllusionCouldShow: (species: string, move: string) => boolean = () => false) {}
 
   add(args: string[], kwArgs: Record<string, unknown>) {
+    // A line can name a benched Pokémon this side has never seen, as Revival Blessing does a Zoroark that fainted in
+    // disguise; the client can't look it up. Its switch-in will bring it in with its details.
+    if (args.some(arg => this.unseen(arg))) return;
     const [cmd, ident] = args;
     const side = /^p[12]/.test(ident ?? '') ? this.client.getSide(ident.slice(0, 2)) : null;
     if (side && (cmd === 'switch' || cmd === 'drag')) {
@@ -73,6 +76,11 @@ export class IllusionAwareReader {
   /** Whether it was its side's first Pokémon in, as far as this side can tell. */
   isLead(p: ClientPokemon) {
     return this.leads.get(p.side) === p;
+  }
+
+  private unseen(arg: unknown) {
+    const benched = typeof arg === 'string' && /^(p[12]): /.exec(arg);
+    return !!benched && !this.client.getSide(benched[1] as never).team.some(p => p.originalIdent === arg);
   }
 
   private stintWasDisguise(p: ClientPokemon) {

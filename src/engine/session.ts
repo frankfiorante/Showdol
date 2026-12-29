@@ -202,6 +202,7 @@ export class BattleSession {
       // Showdown leaves [silent] lines out of the log; the formatter doesn't, and some give away an Illusion.
       const text = 'silent' in kwArgs ? '' : this.formatter.formatText(args as never, kwArgs as never);
       if (text) out += text;
+      this.meetUnseenOwn(args);
       this.client.add(args as never, kwArgs as never);
       if (args[0] === 'replace') this.restoreRevealedTypes(args[1] as string);
       if (args[0] === 'upkeep') this.dropFizzledFutureAttacks();
@@ -254,6 +255,15 @@ export class BattleSession {
     if (cmd === '-sethp') return {kind: this.hpRose(ident) ? 'heal' : 'damage', side: sideOf(ident)};
     const kind = EVENT_KINDS[cmd];
     return kind ? {kind, side: sideOf(ident)} : null;
+  }
+
+  // A Zoroark that fainted in disguise was never seen as itself, so Revival Blessing names one the client hasn't met.
+  private meetUnseenOwn(args: readonly unknown[]) {
+    for (const arg of args) {
+      if (typeof arg !== 'string' || !arg.startsWith('p1: ') || this.client.p1.team.some(c => c.originalIdent === arg)) continue;
+      const real = this.sim.sides[0].pokemon.find(p => `p1: ${p.name}` === arg);
+      if (real) this.client.p1.addPokemon(Protocol.parseDetails(real.name, arg as never, real.details as never));
+    }
   }
 
   private hpRose(ident: string) {
