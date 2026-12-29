@@ -11,7 +11,7 @@ export interface KnownSpecies {
    * commonest first. Each count is out of the same number of samples; a species that never leads has no lead counts.
    */
   sets: [number, number, string, string, string, string, string?][];
-  /** Every move any of its roles can have. */
+  /** Every move any of its roles can have, in this generator version or an earlier one. */
   movepool: string;
 }
 export type KnownSets = Record<string, KnownSpecies>;
@@ -57,8 +57,8 @@ const illusionMovepool = new Set(
   Object.values(known).filter(d => d.sets.some(([, , , , ability]) => ability === 'illusion')).flatMap(d => d.movepool.split(' ')),
 );
 
-// Movepools change between generator versions, so a move missing from the species' pool alone can't single out
-// a Zoroark: an older puzzle's real Pokémon may have it.
+// Movepools keep moves earlier generator versions gave, as an older puzzle's real Pokémon may have a move its
+// species has since lost.
 /** Whether only a Pokémon with Illusion posing as the species could have shown the move. */
 export function onlyIllusionCouldShow(species: string, move: string) {
   return !canHave(species, move) && illusionMovepool.has(move);

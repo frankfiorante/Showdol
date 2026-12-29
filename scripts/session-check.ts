@@ -291,6 +291,7 @@ function checkStintEnds() {
   s.choose('move 1');
   v = s.choose('switch 2').view;
   expect(!!mon(v, 'Corviknight').seenByFoe?.moves.includes('Iron Head'), "a move outside both its movepool and Zoroark's stays seen");
+  expect(!onlyIllusionCouldShow('Uxie', 'nastyplot'), 'a move an older generator gave the species passes for its own');
 
   for (const [how, aiMoves] of [['its Illusion breaks', ['Seismic Toss', ...harmless.slice(0, 3)]], ['it switches out', harmless]] as const) {
     s = battle(team(corviknight), foes([...aiMoves]));

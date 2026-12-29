@@ -1,4 +1,4 @@
-import {writeFileSync} from 'node:fs';
+import {existsSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {toID, type PRNGSeed} from '@pkmn/sim';
 import {TeamGenerators} from '@pkmn/randoms';
@@ -47,6 +47,11 @@ const SAMPLES = 2000;
 
 const bump = (m: Record<string, number>, k: string) => (m[k] = (m[k] ?? 0) + 1);
 
+const file = join(import.meta.dirname, '..', 'src', 'data', 'randbats-sets.json');
+// Puzzles keep the teams of the generator version that made them, so movepools only grow across upgrades: otherwise
+// an older puzzle's real Pokémon could show a move its species has since lost, and pass for a disguised Zoroark.
+const previous: KnownSets = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+
 const out: KnownSets = {};
 for (const id of Object.keys(generator.randomSets).sort()) {
   const counts: Record<string, [number, number]> = {};
@@ -72,11 +77,13 @@ for (const id of Object.keys(generator.randomSets).sort()) {
       const [role, moves, ability, item, evs] = key.split('|');
       return [n, lead, role, moves, ability, item, ...(evs ? [evs] : [])] as KnownSpecies['sets'][number];
     });
-  const movepool = [...new Set(generator.randomSets[id].sets.flatMap(s => s.movepool.map(toID)))].sort().join(' ');
+  const movepool = [...new Set([
+    ...generator.randomSets[id].sets.flatMap(s => s.movepool.map(toID)),
+    ...(previous[id]?.movepool.split(' ') ?? []),
+  ])].sort().join(' ');
   out[id] = {tera, sets, movepool};
 }
 
-const file = join(import.meta.dirname, '..', 'src', 'data', 'randbats-sets.json');
 writeFileSync(file, JSON.stringify(out) + '\n');
 const total = Object.values(out).reduce((a, s) => a + s.sets.length, 0);
 const unseen = Object.keys(out).filter(id => !contexts[id]);
