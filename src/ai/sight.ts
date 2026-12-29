@@ -50,11 +50,46 @@ function seen(view: ClientPokemon, lead: boolean): Seen {
   const originalItem = view.item && ['', 'found', 'frisked'].includes(view.itemEffect) ? view.item : view.lastItem || undefined;
   return {
     moves: view.moveSlots.filter(s => !s.virtual && s.id !== 'struggle').map(s => s.id),
-    ability: view.baseAbility || view.ability || undefined,
+    ability: asOne(view, view.baseAbility || view.ability) || undefined,
     item: originalItem,
     teraType: view.terastallized || undefined,
     lead,
   };
+}
+
+// As One announces itself as plain As One, then as Unnerve and its Neigh, and the client keeps the last name it saw.
+function asOne(view: ClientPokemon, ability: string) {
+  const own = Object.values(view.species.abilities).map(toID).find(a => a.startsWith('asone'));
+  return own && ['asone', 'unnerve', 'chillingneigh', 'grimneigh'].includes(ability) ? own : ability;
+}
+
+interface Known {
+  item: boolean;
+  ability: boolean;
+}
+
+/** Whether it shows a move as unusable, which it mustn't when the cause is an unrevealed item or ability. */
+function shownLock(real: Pokemon, known: Known) {
+  // Choice items, Assault Vest and Gorilla Tactics disable moves too, which would give away an unrevealed one.
+  const hiddenCauses = new Set([known.item ? '' : real.getItem().name, known.ability ? '' : real.getAbility().name].filter(Boolean));
+  const pinned = real.volatiles.encore?.move ?? ((known.item && real.volatiles.choicelock?.move) || (known.ability && real.abilityState.choiceLock) || '');
+  return (move: string) => {
+    const own = real.moveSlots.find(s => s.id === move);
+    // The sim refreshes the slots' flags only at the start of a turn, but a Disable from this turn already holds.
+    return (!!pinned && move !== pinned) || real.volatiles.disable?.move === move ||
+      (!!own?.disabled && !hiddenCauses.has(own.disabledSource ?? ''));
+  };
+}
+
+// Copies, as the sim stores each handler's holder in its state, and that must not be left pointing at a proxy. Some,
+// like Unburden's, an unrevealed ability or item gives its holder silently.
+function shownVolatiles(real: Pokemon, known: Known) {
+  const hidden: string[] = [known.ability ? '' : real.ability, known.item ? '' : real.item].filter(Boolean);
+  const fromHidden = (id: string, state: Pokemon['volatiles'][string]) =>
+    hidden.includes(id) || (hidden.includes(state.sourceEffect?.id) && state.source === real);
+  return Object.fromEntries(Object.entries(real.volatiles)
+    .filter(([id, state]) => id !== 'choicelock' && !fromHidden(id, state))
+    .map(([id, state]) => [id, {...state}]));
 }
 
 /** The item it holds now: known, known to be gone, or the likely set's. */
@@ -66,6 +101,8 @@ function heldItem(view: ClientPokemon, likely: string) {
 // Transform copies the AI's own Pokémon's species, stats, moves and ability, but not the item, HP or Tera type.
 function transformed(real: Pokemon, view: ClientPokemon, shown: Seen): Pokemon {
   const likely = likelySet(view.baseSpeciesForme, shown);
+  const known = {item: toID(view.item) === real.item, ability: true};
+  const locked = shownLock(real, known);
   const hidden: Record<string | symbol, unknown> = {
     item: toID(heldItem(view, likely?.item ?? '')),
     hp: Math.max(1, Math.round((view.hp / view.maxhp) * real.maxhp)),
@@ -75,7 +112,8 @@ function transformed(real: Pokemon, view: ClientPokemon, shown: Seen): Pokemon {
     abilityState: {...real.abilityState},
     itemState: {...real.itemState},
     speciesState: {...real.speciesState},
-    volatiles: Object.fromEntries(Object.entries(real.volatiles).map(([id, state]) => [id, {...state}])),
+    volatiles: shownVolatiles(real, known),
+    moveSlots: real.moveSlots.map(s => ({...s, disabled: locked(s.id)})),
   };
   return new Proxy(real, {get: (t, k, r) => (k in hidden ? hidden[k] : Reflect.get(t, k, r))});
 }
@@ -99,7 +137,7 @@ function build(species: string, view: ClientPokemon, real: Pokemon, s: Seen) {
     level: view.level,
     gender: view.gender || 'M',
     moves: likely?.moves ?? (s.moves.length ? s.moves : ['struggle']),
-    ability: view.ability || likely?.ability || 'No Ability',
+    ability: asOne(view, view.ability) || likely?.ability || 'No Ability',
     item: heldItem(view, likely?.item ?? ''),
     teraType: s.teraType ?? likely?.teraType ?? real.species.types[0],
     evs: likely?.evs ?? {hp: 85, atk: 85, def: 85, spa: 85, spd: 85, spe: 85},
@@ -116,30 +154,23 @@ function guess(real: Pokemon, view: ClientPokemon, shown: Seen): Pokemon {
   } catch {
     mon = build(view.baseSpeciesForme, view, real, shown);
   }
-  const itemKnown = toID(view.item) === real.item;
-  const abilityKnown = toID(view.ability || view.baseAbility) === real.ability;
-  // Choice items, Assault Vest and Gorilla Tactics disable moves too, which would give away an unrevealed one.
-  const hiddenCauses = new Set([itemKnown ? '' : real.getItem().name, abilityKnown ? '' : real.getAbility().name].filter(Boolean));
-  const pinned = real.volatiles.encore?.move ?? ((itemKnown && real.volatiles.choicelock?.move) || (abilityKnown && real.abilityState.choiceLock) || '');
+  const known = {item: toID(view.item) === real.item, ability: asOne(view, toID(view.ability || view.baseAbility)) === real.ability};
+  const locked = shownLock(real, known);
   for (const slot of mon.moveSlots) {
     const used = view.moveSlots.find(s => s.id === slot.id)?.ppUsed;
     slot.pp = Math.max(0, slot.maxpp - (Array.isArray(used) ? used[0] : used ?? 0));
-    const own = real.moveSlots.find(s => s.id === slot.id);
-    // The sim refreshes the slots' flags only at the start of a turn, but a Disable from this turn already holds.
-    slot.disabled = (!!pinned && slot.id !== pinned) || real.volatiles.disable?.move === slot.id ||
-      (!!own?.disabled && !hiddenCauses.has(own.disabledSource ?? ''));
+    slot.disabled = locked(slot.id);
   }
-  const {choicelock: _, ...shownVolatiles} = real.volatiles;
   const changedType = !!real.volatiles.typechange;
   const visible: Record<string | symbol, unknown> = {
     battle: real.battle,
     side: real.side,
     hp: Math.max(1, Math.round((view.hp / view.maxhp) * mon.maxhp)),
     status: real.status,
-    // Copies, as the sim stores each handler's holder in its state, and that must not be left pointing at this proxy.
+    // A copy, as the sim stores each handler's holder in its state, and that must not be left pointing at this proxy.
     statusState: {...real.statusState},
     boosts: real.boosts,
-    volatiles: Object.fromEntries(Object.entries(shownVolatiles).map(([id, state]) => [id, {...state}])),
+    volatiles: shownVolatiles(real, known),
     isActive: real.isActive,
     activeTurns: real.activeTurns,
     lastMove: real.lastMove,
@@ -155,8 +186,8 @@ function guess(real: Pokemon, view: ClientPokemon, shown: Seen): Pokemon {
     statsLoweredThisTurn: real.statsLoweredThisTurn,
     activeMoveActions: real.activeMoveActions,
     newlySwitched: real.newlySwitched,
-    ...(abilityKnown && {abilityState: {...real.abilityState}, truantTurn: real.truantTurn}),
-    ...(itemKnown && {itemState: {...real.itemState}}),
+    ...(known.ability && {abilityState: {...real.abilityState}, truantTurn: real.truantTurn}),
+    ...(known.item && {itemState: {...real.itemState}}),
     position: real.position,
     fainted: real.fainted,
     terastallized: real.terastallized,
