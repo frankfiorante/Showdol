@@ -133,14 +133,16 @@ interface Known {
 function shownLock(real: Pokemon, known: Known, guessedLock = '') {
   // Choice items, Assault Vest and Gorilla Tactics disable moves too, which would give away an unrevealed one.
   const hiddenCauses = new Set([known.item ? '' : real.getItem().name, known.ability ? '' : real.getAbility().name].filter(Boolean));
-  const pinned = real.volatiles.encore?.move ??
-    ((known.item && real.volatiles.choicelock?.move) || (known.ability && real.abilityState.choiceLock) || guessedLock);
+  const choiceLock = (known.item && real.getItem().isChoice && real.volatiles.choicelock?.move) || (known.ability && real.abilityState.choiceLock);
+  const pinned = real.volatiles.encore?.move ?? (choiceLock || guessedLock);
   const blocked = blockedByShownEffects(real);
-  // The sim refreshes the slots' flags only at the start of a turn, so between turns (a Disable from this turn, or
-  // one that ended in the residuals before a faint switch) the effect itself is what counts.
+  // The sim refreshes the slots' flags (and clears a Choice lock) only at the start of a turn, so between turns, as
+  // before a faint switch, what counts is whether the cause is still there: the effect, item or ability.
   const stillHolds = (source: string) => {
     const id = toID(source);
     if (id === 'gravity') return !!real.battle.field.pseudoWeather.gravity;
+    if (real.battle.dex.items.get(id).exists) return real.item === id;
+    if (real.battle.dex.abilities.get(id).exists) return real.ability === id;
     return !EFFECT_LOCKS.includes(id) || !!real.volatiles[id];
   };
   return (move: string) => {

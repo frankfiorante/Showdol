@@ -428,6 +428,40 @@ function checkEndedDisable() {
 }
 checkEndedDisable();
 
+// Shedinja's own Toxic Orb KOs it the turn it Tricks it for the Choice Scarf, before the sim clears the Scarf's lock.
+function checkLostChoiceItem() {
+  const expect = (ok: boolean, what: string) => ok || fail(`lost Choice item: ${what}`);
+  let atSwitch: {id: string; disabled: boolean | string}[] = [];
+  let stale = false;
+  const aiChoices = ['move 2', 'move 1'];
+  const s = new BattleSession({
+    playerTeam: Teams.pack([setOf('Garchomp', 'Rough Skin', 'Choice Scarf', ['Earthquake', 'Outrage', 'Stone Edge', 'Fire Fang'])] as never),
+    aiTeam: Teams.pack([
+      setOf('Shedinja', 'Wonder Guard', 'Toxic Orb', ['Trick', 'Splash', 'Protect', 'Shadow Sneak']),
+      setOf('Blissey', 'Natural Cure', 'Heavy-Duty Boots', ['Soft-Boiled', 'Protect', 'Wish', 'Calm Mind']),
+    ] as never),
+    battleSeed: 'sodium,77777777777777777777777777777777', aiSeed: 'sodium,88888888888888888888888888888888',
+    opponent: {
+      choose: (req, battle) => {
+        if (!req.forceSwitch) return aiChoices.shift() ?? 'move 2';
+        const garchomp = battle.sides[0].active[0];
+        stale = !garchomp.getItem().isChoice && !!garchomp.volatiles.choicelock;
+        const sight = new Sight(battle.sides[1]);
+        sight.catchUp();
+        atSwitch = sight.foeActive()!.mon.moveSlots;
+        return 'switch 2';
+      },
+    },
+  });
+  s.start();
+  s.choose('move 1');
+  s.choose('move 1');
+  expect(stale, 'the faint switch comes with the Scarf gone and its lock still on');
+  expect(atSwitch.length > 1 && atSwitch.every(m => !m.disabled), `the AI expects any move from a foe it took the Choice Scarf from, not ${JSON.stringify(atSwitch)}`);
+  console.log('the AI expects no Choice lock once the foe has lost its Choice item');
+}
+checkLostChoiceItem();
+
 // A Zoroark can pose as the lead from the bench, or as the lead it replaces, which the client can't match to it.
 function checkLeadAfterDisguise() {
   const expect = (ok: boolean, what: string) => ok || fail(`lead after a disguise: ${what}`);
