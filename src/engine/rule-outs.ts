@@ -263,7 +263,8 @@ export class RuleOutWatch {
       const foe = p.side.foe.active[0];
       const facing = !!foe && foe.hp > 0;
       const atFoe = facing ? [...ANNOUNCED_AT_A_FOE, ...(foe.item ? ['frisk'] : [])] : [];
-      this.noAbility(p, [...ANNOUNCED_ON_ENTRY, ...atFoe], entry.abilityWorks);
+      // A foe coming in alongside it can suppress its ability, as Neutralizing Gas does, before it would announce.
+      this.noAbility(p, [...ANNOUNCED_ON_ENTRY, ...atFoe], entry.abilityWorks && abilitiesWork(this.client, p));
       if (!entry.gravity) this.noItem(p, ['airballoon'], entry.itemWorks);
     }
     this.entries.clear();

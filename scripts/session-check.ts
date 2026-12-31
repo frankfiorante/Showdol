@@ -852,6 +852,12 @@ function checkRuledOutSets() {
   expect(corviknight.mon.ability === 'mirrorarmor', `a Corviknight that comes in without Pressure is pictured with Mirror Armor, not ${corviknight.mon.ability}`);
   expect(corviknight.mon.item === '', `a Corviknight hit by contact with no Rocky Helmet, and left hurt with no Leftovers, is pictured with neither, not ${corviknight.mon.item}`);
 
+  const gas = setOf('Weezing-Galar', 'Neutralizing Gas', 'Black Sludge', ['Strange Steam', 'Will-O-Wisp', 'Pain Split', 'Defog']);
+  const pressure = setOf('Corviknight', 'Pressure', 'Leftovers', ['Roost', 'Defog', 'Iron Defense', 'Brave Bird']);
+  const gassed = battle([pressure], [gas], [], []);
+  expect(!gassed.reader.ruledOut(gassed.reader.client.p1.active[0]!).abilities.includes('pressure'),
+    "a Corviknight that leads into Neutralizing Gas isn't ruled out of the Pressure the gas kept from showing");
+
   const zoroark = setOf('Zoroark', 'Illusion', 'Life Orb', ['Night Daze', 'Flamethrower', 'Sludge Bomb', 'U-turn']);
   const intimidating = setOf('Gyarados', 'Intimidate', 'Heavy-Duty Boots', ['Waterfall', 'Earthquake', 'Dragon Dance', 'Stone Edge']);
   const quake = setOf('Garchomp', 'Rough Skin', 'Loaded Dice', ['Earthquake', 'Scale Shot', 'Swords Dance', 'Fire Fang']);
