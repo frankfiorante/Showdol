@@ -1,6 +1,6 @@
 import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import {join} from 'node:path';
-import {PRNG, State, Teams, extractChannelMessages, type Battle} from '@pkmn/sim';
+import {PRNG, State, Teams, extractChannelMessages, toID, type Battle} from '@pkmn/sim';
 import {Battle as ClientBattle} from '@pkmn/client';
 import {Protocol} from '@pkmn/protocol';
 import {heuristicOpponent} from '@/ai/heuristic';
@@ -234,13 +234,19 @@ function checkImpossibleMoves() {
 }
 checkImpossibleMoves();
 
-/** The AI's channel of the log, read the way its Sight reads it. */
-function aiReader(s: BattleSession) {
-  const reader = new IllusionAwareReader(new ClientBattle(gens, 'p2' as never, clientSets('p2', s.sim.sides[1].team) as never), onlyIllusionCouldShow);
-  for (const line of extractChannelMessages(s.sim.log.join('\n'), [2])[2]) {
+/** A side's channel of the log, read the way the AI's Sight reads it. */
+function sideReader(sim: Battle, side: 'p1' | 'p2') {
+  const channel = side === 'p1' ? 1 : 2;
+  const reader = new IllusionAwareReader(new ClientBattle(gens, side as never, clientSets(side, sim[side].team) as never), onlyIllusionCouldShow);
+  for (const line of extractChannelMessages(sim.log.join('\n'), [channel])[channel]) {
     const {args, kwArgs} = Protocol.parseBattleLine(line);
     reader.add(args as string[], kwArgs as Record<string, unknown>);
   }
+  return reader;
+}
+
+function aiReader(s: BattleSession) {
+  const reader = sideReader(s.sim, 'p2');
   const named = (species: string) => reader.client.p1.team.filter(p => p.speciesForme === species);
   return {named, isLead: (species: string) => named(species).some(p => reader.isLead(p))};
 }
@@ -811,6 +817,69 @@ function checkMovesUnderMagicRoom() {
 }
 checkMovesUnderMagicRoom();
 
+// Each foe's real item and ability never shows, but what it does rules out the likelier sets that would have shown theirs.
+function checkRuledOutSets() {
+  const expect = (ok: boolean, what: string) => ok || fail(`ruled-out sets: ${what}`);
+  const battle = (player: ReturnType<typeof setOf>[], ai: ReturnType<typeof setOf>[], aiChoices: string[], choices: string[]) => {
+    const s = new BattleSession({
+      playerTeam: Teams.pack(player as never), aiTeam: Teams.pack(ai as never),
+      battleSeed: 'sodium,99999999999999999999999999999999', aiSeed: 'sodium,aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      opponent: scripted(aiChoices),
+    });
+    s.start();
+    for (const choice of choices) s.choose(choice);
+    const sight = new Sight(s.sim.sides[1]);
+    sight.catchUp();
+    return {mon: sight.foeActive()!.mon, reader: sideReader(s.sim, 'p2')};
+  };
+  const wall = setOf('Garganacl', 'Purifying Salt', 'Leftovers', ['Stealth Rock', 'Recover', 'Iron Defense', 'Calm Mind']);
+
+  const gyarados = battle([setOf('Gyarados', 'Moxie', 'Heavy-Duty Boots', ['Waterfall', 'Earthquake', 'Dragon Dance', 'Stone Edge'])], [wall], [], []);
+  expect(gyarados.mon.ability === 'moxie', `a Gyarados that comes in without Intimidate is pictured with Moxie, not ${gyarados.mon.ability}`);
+
+  const tauros = setOf('Tauros', 'Intimidate', 'Choice Band', ['Body Slam', 'Close Combat', 'Earthquake', 'Zen Headbutt']);
+  const alomomola = setOf('Alomomola', 'Regenerator', 'Rocky Helmet', ['Wish', 'Protect', 'Scald', 'Mirror Coat']);
+  const rocks = battle([tauros, alomomola], [wall], ['move 1', 'move 3'], ['move 1', 'switch 2']);
+  expect(rocks.mon.item === 'rockyhelmet',
+    `an Alomomola that Stealth Rock hurt and no Leftovers healed is pictured with its Rocky Helmet, not ${rocks.mon.item}`);
+
+  const darkrai = battle([setOf('Darkrai', 'Bad Dreams', 'Expert Belt', ['Dark Pulse', 'Sludge Bomb', 'Focus Blast', 'Nasty Plot'])], [wall], ['move 3'], ['move 1']);
+  expect(darkrai.reader.ruledOut(darkrai.reader.client.p1.active[0]!).items.includes('lifeorb') && darkrai.mon.item === 'leftovers',
+    `a Darkrai that hits without Life Orb recoil is pictured with Leftovers, not ${darkrai.mon.item}`);
+
+  const snorlax = setOf('Snorlax', 'Thick Fat', 'Leftovers', ['Body Slam', 'Curse', 'Rest', 'Sleep Talk']);
+  const corviknight = battle([setOf('Corviknight', 'Mirror Armor', 'Shed Shell', ['Roost', 'Defog', 'Iron Defense', 'Brave Bird'])], [snorlax], ['move 1'], ['move 3']);
+  expect(corviknight.mon.ability === 'mirrorarmor', `a Corviknight that comes in without Pressure is pictured with Mirror Armor, not ${corviknight.mon.ability}`);
+  expect(corviknight.mon.item === '', `a Corviknight hit by contact with no Rocky Helmet, and left hurt with no Leftovers, is pictured with neither, not ${corviknight.mon.item}`);
+
+  const zoroark = setOf('Zoroark', 'Illusion', 'Life Orb', ['Night Daze', 'Flamethrower', 'Sludge Bomb', 'U-turn']);
+  const intimidating = setOf('Gyarados', 'Intimidate', 'Heavy-Duty Boots', ['Waterfall', 'Earthquake', 'Dragon Dance', 'Stone Edge']);
+  const quake = setOf('Garchomp', 'Rough Skin', 'Loaded Dice', ['Earthquake', 'Scale Shot', 'Swords Dance', 'Fire Fang']);
+  const posed = battle([zoroark, intimidating], [quake], ['move 1'], ['move 1']);
+  const [shownGyarados] = posed.reader.client.p1.team.filter(p => p.speciesForme === 'Gyarados');
+  expect(!posed.reader.ruledOut(shownGyarados).abilities.includes('intimidate'),
+    "a Gyarados that a Zoroark posed as isn't ruled out of the Intimidate the Zoroark didn't show, once its Illusion breaks");
+  console.log("the AI rules out sets whose item or ability would have shown and didn't, though not for a Zoroark's disguise");
+}
+checkRuledOutSets();
+
+const ruledOutCounts = new Map<string, number>();
+// Without a Zoroark on the foe's team to pose as its teammates, nothing a foe is shown not to have may be what it has.
+function checkRuledOut(sim: Battle, where: string) {
+  for (const side of ['p1', 'p2'] as const) {
+    const foe = sim[side].foe;
+    if (foe.pokemon.some(p => toID(p.set.ability) === 'illusion')) continue;
+    const reader = sideReader(sim, side);
+    for (const p of reader.client[foe.id as 'p1' | 'p2'].team) {
+      const real = foe.pokemon.find(q => q.fullname === p.originalIdent)!;
+      const {items, abilities} = reader.ruledOut(p);
+      if (items.includes(toID(real.set.item))) fail(`${real.name} ruled out its own item ${real.set.item} ${where}`);
+      if (abilities.includes(toID(real.set.ability))) fail(`${real.name} ruled out its own ability ${real.set.ability} ${where}`);
+      for (const id of [...items, ...abilities]) ruledOutCounts.set(id, (ruledOutCounts.get(id) ?? 0) + 1);
+    }
+  }
+}
+
 let wins = 0, forfeits = 0, rejected = 0, turns = 0, hintChecks = 0, practice = 0;
 const t0 = performance.now();
 for (let i = 0; i < n; i++) {
@@ -880,6 +949,7 @@ for (let i = 0; i < n; i++) {
     checkEvents(step, `on turn ${step.view.turn} of ${pz.date}`);
     savePoints.push(s.inputLog.length);
   }
+  checkRuledOut(s.sim, seedInfo());
   const r = step.view.result!;
   if (r.myFainted.length !== 6) fail('myFainted not 6');
   if (r.winner === 'ai' && !r.forfeited && !r.myFainted.every(Boolean)) fail('lost without all fainted');
@@ -920,4 +990,5 @@ const ms = performance.now() - t0;
 console.log(`${n} battles (${practice} with practice teams): player won ${wins}, forfeits ${forfeits}, avg turns ${(turns / n).toFixed(1)}, rejected choices ${rejected}`);
 console.log(`foe types matched and speed/ability estimates contained the real values in ${hintChecks} checks`);
 console.log(`${events} turn events; the last frame matched the view after every step`);
+console.log(`nothing ruled out was really held; ruled out ${[...ruledOutCounts].sort(([, a], [, b]) => b - a).map(([id, k]) => `${id} ${k}`).join(', ')}`);
 console.log(`resumes identical and the AI left every battle untouched; ${(ms / n).toFixed(1)} ms per battle incl. replay`);

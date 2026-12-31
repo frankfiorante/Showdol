@@ -3,6 +3,7 @@ import {Battle as ClientBattle, type Pokemon as ClientPokemon} from '@pkmn/clien
 import {Protocol} from '@pkmn/protocol';
 import {clientSets, gens} from '@/engine/gens';
 import {IllusionAwareReader, OWN_ITEM_EFFECTS, type Lockable, type Stint} from '@/engine/illusion';
+import {addRuledOut, noneRuledOut, type RuledOut} from '@/engine/rule-outs';
 import {FORMAT} from '@/engine/puzzle';
 import {illusionPoser, likelySet, onlyIllusionCouldShow, randbatsLevel, type Seen} from './sets';
 
@@ -34,9 +35,10 @@ export class Sight {
     const view = this.client[this.side.foe.id as 'p1' | 'p2'].active[0];
     if (!real?.hp || !view) return null;
     const stint = this.reader.stint(view);
+    const ruledOut = this.reader.ruledOut(view);
     const mon = real.transformed
-      ? transformed(real, view, seen(view, this.reader.isLead(view)))
-      : guess(real, view, this.posing(view, stint) ?? asShown(view, this.reader.isLead(view)), stint.lockable);
+      ? transformed(real, view, seen(view, this.reader.isLead(view), ruledOut))
+      : guess(real, view, this.posing(view, stint) ?? asShown(view, this.reader.isLead(view), ruledOut), stint.lockable);
     return {mon, sleepAttempts: view.statusState.sleepTurns};
   }
 
@@ -56,6 +58,7 @@ export class Sight {
         item: originalItem(stint) ?? (known && originalItem(known)),
         teraType: stint.terastallized || known?.terastallized || undefined,
         lead: this.reader.ledThisStint(view),
+        ruledOut: addRuledOut(known ? this.reader.ruledOut(known) : noneRuledOut(), stint.ruledOut),
       },
       ability: 'illusion',
       held: heldItem(stint) ?? (known && heldItem(known)),
@@ -89,13 +92,14 @@ function heldItem(p: ItemsShown) {
   return p.lastItem ? '' : undefined;
 }
 
-function seen(view: ClientPokemon, lead: boolean): Seen {
+function seen(view: ClientPokemon, lead: boolean, ruledOut: RuledOut): Seen {
   return {
     moves: view.moveSlots.filter(s => !s.virtual && s.id !== 'struggle').map(s => s.id),
     ability: asOne(view, view.baseAbility || view.ability) || undefined,
     item: originalItem(view),
     teraType: view.terastallized || undefined,
     lead,
+    ruledOut,
   };
 }
 
@@ -112,10 +116,10 @@ interface Look {
   ppUsed: Record<string, number>;
 }
 
-function asShown(view: ClientPokemon, lead: boolean): Look {
+function asShown(view: ClientPokemon, lead: boolean, ruledOut: RuledOut): Look {
   return {
     species: [view.speciesForme, view.baseSpeciesForme],
-    seen: seen(view, lead),
+    seen: seen(view, lead, ruledOut),
     ability: asOne(view, view.ability),
     held: heldItem(view),
     level: view.level,
@@ -259,11 +263,7 @@ function guessedChoiceLock(real: Pokemon, mon: Pokemon, look: Look, lockable: Lo
 
 // The guess supplies everything hidden (moves, item, ability, stats); everything else is what shows on the field.
 function guess(real: Pokemon, view: ClientPokemon, look: Look, lockable: Lockable): Pokemon {
-  const ruledOut = {
-    noChoiceItem: lockable.item.length > 1 && look.seen.item === undefined,
-    noGorillaTactics: lockable.ability.length > 1 && look.seen.ability === undefined,
-  };
-  const mon = buildFirst({...look, seen: {...look.seen, ...ruledOut}}, view, real);
+  const mon = buildFirst(look, view, real);
   const known = {item: look.held !== undefined && toID(look.held) === real.item, ability: toID(look.ability || look.seen.ability) === real.ability};
   const locked = shownLock(real, known, guessedChoiceLock(real, mon, look, lockable));
   for (const slot of mon.moveSlots) {

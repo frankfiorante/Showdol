@@ -1,4 +1,5 @@
 import type {Battle as ClientBattle, Pokemon as ClientPokemon, Side as ClientSide} from '@pkmn/client';
+import {CHOICE_ITEMS, RuleOutWatch, addRuledOut, locksWork, noneRuledOut, type RuledOut} from '@/engine/rule-outs';
 
 type Kept = Pick<ClientPokemon,
   'item' | 'itemEffect' | 'lastItem' | 'lastItemEffect' | 'hp' | 'status' | 'statusState' | 'moveSlots' | 'terastallized' | 'details' | 'searchid'>;
@@ -46,6 +47,8 @@ export interface Stint extends Pick<Kept, 'item' | 'itemEffect' | 'lastItem' | '
   ppUsed: Record<string, number>;
   /** The moves it has used while a Choice item, or Gorilla Tactics, could have locked it. */
   lockable: Lockable;
+  /** What it has been shown not to have since it came in. */
+  ruledOut: RuledOut;
 }
 
 export interface Lockable {
@@ -75,15 +78,27 @@ export class IllusionAwareReader {
   private readonly itemsShown = new Map<ClientPokemon, Partial<Pick<Kept, 'item' | 'itemEffect' | 'lastItem' | 'lastItemEffect'>>>();
   /** Active Pokémon that came in with a Tera other than theirs, or none, which only a Zoroark posing as one does. */
   private readonly teraMissing = new Set<ClientPokemon>();
+  /** What each Pokémon has been shown not to have, in the stints a Zoroark can't have been posing as it. */
+  private readonly ruledOutBefore = new Map<ClientPokemon, RuledOut>();
+  /** What each active Pokémon has been shown not to have since it came in. */
+  private readonly ruledOutNow = new Map<ClientPokemon, RuledOut>();
+  private readonly watch: RuleOutWatch;
 
-  constructor(readonly client: ClientBattle, private readonly onlyIllusionCouldShow: (species: string, move: string) => boolean = () => false) {}
+  constructor(readonly client: ClientBattle, private readonly onlyIllusionCouldShow: (species: string, move: string) => boolean = () => false) {
+    this.watch = new RuleOutWatch(client, (p, kind, ids) => this.ruleOut(p, {...noneRuledOut(), [kind]: ids}), p => this.disguiseGivenAway(p));
+  }
 
   add(args: string[], kwArgs: Record<string, unknown>) {
+    // A line can name a benched Pokémon this side has never seen, as Revival Blessing does a Zoroark that fainted in
+    // disguise; the client can't look it up. Its switch-in will bring it in with its details.
+    if (args.some(arg => this.unseen(arg))) return;
     const actives = [this.client.p1.active[0], this.client.p2.active[0]].filter(p => !!p) as ClientPokemon[];
     const pp = new Map(actives.map(p => [p, new Map(p.moveSlots.map(s => [s.id, used(s.ppUsed)]))]));
     const items = new Map(actives.map(p => [p, [p.item, p.lastItem]]));
-    const locks = new Map(actives.map(p => [p, this.locksWork(p)]));
+    const locks = new Map(actives.map(p => [p, locksWork(this.client, p)]));
+    this.watch.before(args);
     this.read(args, kwArgs);
+    this.watch.after(args, kwArgs);
     for (const [p, was] of pp) {
       const spent = this.spent.get(p);
       const lockable = this.lockable.get(p);
@@ -95,6 +110,8 @@ export class IllusionAwareReader {
         const works = locks.get(p)!;
         if (works.item && !lockable.item.includes(slot.id)) lockable.item.push(slot.id);
         if (works.ability && !lockable.ability.includes(slot.id)) lockable.ability.push(slot.id);
+        if (lockable.item.length > 1 && !p.item && !p.lastItem) this.ruleOut(p, {items: CHOICE_ITEMS, abilities: []});
+        if (lockable.ability.length > 1 && !p.ability && !p.baseAbility) this.ruleOut(p, {items: [], abilities: ['gorillatactics']});
       }
     }
     for (const [p, [item, lastItem]] of items) {
@@ -108,9 +125,6 @@ export class IllusionAwareReader {
   }
 
   private read(args: string[], kwArgs: Record<string, unknown>) {
-    // A line can name a benched Pokémon this side has never seen, as Revival Blessing does a Zoroark that fainted in
-    // disguise; the client can't look it up. Its switch-in will bring it in with its details.
-    if (args.some(arg => this.unseen(arg))) return;
     const [cmd, ident] = args;
     const side = /^p[12]/.test(ident ?? '') ? this.client.getSide(ident.slice(0, 2)) : null;
     if (side && (cmd === 'switch' || cmd === 'drag')) {
@@ -125,6 +139,8 @@ export class IllusionAwareReader {
         } else {
           this.undoStint(left);
         }
+      } else if (left) {
+        this.keepRuledOut(left);
       }
       this.leadStillIn.delete(side);
       const kept = new Map(side.team.map(p => [p, keep(p)]));
@@ -143,6 +159,7 @@ export class IllusionAwareReader {
       if (entered) this.spent.set(entered, {});
       if (entered) this.lockable.set(entered, {item: [], ability: []});
       if (entered) this.itemsShown.set(entered, {});
+      if (entered) this.ruledOutNow.set(entered, noneRuledOut());
       if (entered && lookalike && !hasIllusion(entered)) this.teraMissing.add(entered);
       else if (entered) this.teraMissing.delete(entered);
       if (entered && !this.leads.has(side)) {
@@ -163,6 +180,7 @@ export class IllusionAwareReader {
         const lockable = this.lockable.get(disguise);
         this.lockable.set(real, {item: [...lockable?.item ?? []], ability: [...lockable?.ability ?? []]});
         this.itemsShown.set(real, {...this.itemsShown.get(disguise)});
+        this.ruledOutNow.set(real, noneRuledOut());
         this.unmask(disguise, real);
         this.before.set(real, kept.get(real) ?? null);
       }
@@ -192,6 +210,8 @@ export class IllusionAwareReader {
           this.undoStint(fainted);
         }
         fainted.fainted = false;
+      } else if (fainted) {
+        this.keepRuledOut(fainted);
       }
       return;
     }
@@ -219,6 +239,7 @@ export class IllusionAwareReader {
       shown: moves.filter(slot => !earlier.some(s => s.id === slot.id) || usedNow(slot)).map(s => s.id),
       ppUsed: {...spent},
       lockable: this.lockable.get(p) ?? {item: [], ability: []},
+      ruledOut: addRuledOut(noneRuledOut(), this.ruledOutNow.get(p) ?? noneRuledOut()),
       item: items.item ?? '',
       itemEffect: items.itemEffect ?? '',
       lastItem: items.lastItem ?? '',
@@ -238,13 +259,22 @@ export class IllusionAwareReader {
     return standing.length === 1 ? standing[0] : undefined;
   }
 
-  // Embargo, Magic Room, Gastro Acid and Neutralizing Gas all show, and lift those locks while they last.
-  private locksWork(p: ClientPokemon) {
-    const gas = this.client.sides.some(side => side.active.some(q => q && q !== p && q.ability === 'neutralizinggas' && !q.volatiles.gastroacid));
-    return {
-      item: !p.volatiles.embargo && !this.client.field.pseudoWeather.magicroom,
-      ability: !p.volatiles.gastroacid && !gas,
-    };
+  /** What it has been shown not to have: in this stint, and in earlier ones that can't have been a Zoroark posing as it. */
+  ruledOut(p: ClientPokemon): RuledOut {
+    return addRuledOut(addRuledOut(noneRuledOut(), this.ruledOutBefore.get(p) ?? noneRuledOut()), this.ruledOutNow.get(p) ?? noneRuledOut());
+  }
+
+  private ruleOut(p: ClientPokemon, ruledOut: RuledOut) {
+    if (p.side.active[0] !== p) return;
+    if (!this.ruledOutNow.has(p)) this.ruledOutNow.set(p, noneRuledOut());
+    addRuledOut(this.ruledOutNow.get(p)!, ruledOut);
+  }
+
+  /** Files what its stint showed it doesn't have under the Pokémon that was really in: itself, or its Zoroark. */
+  private keepRuledOut(p: ClientPokemon, under = p) {
+    if (!this.ruledOutBefore.has(under)) this.ruledOutBefore.set(under, noneRuledOut());
+    addRuledOut(this.ruledOutBefore.get(under)!, this.ruledOutNow.get(p) ?? noneRuledOut());
+    this.ruledOutNow.delete(p);
   }
 
   /** The team member a switch-in matches in all but its Tera. */
@@ -270,11 +300,13 @@ export class IllusionAwareReader {
       moveSlots: moveSlots.map(s => ({...s})), item, itemEffect, lastItem, lastItemEffect, statusState: {...statusState}, terastallized,
     });
     [into.ability, into.baseAbility] = [from.ability, from.baseAbility];
+    this.ruledOutBefore.set(into, this.ruledOut(from));
     if (this.leads.get(from.side) === from) this.leads.set(from.side, into);
   }
 
   private undoStint(p: ClientPokemon) {
     Object.assign(p, this.before.get(p) ?? blank(p));
+    this.ruledOutNow.delete(p);
     if (this.leadStillIn.has(p.side)) this.leads.set(p.side, null);
   }
 
@@ -289,6 +321,7 @@ export class IllusionAwareReader {
     const shown = this.itemsShown.get(disguise) ?? {};
     if (shown.item && !real.item) [real.item, real.itemEffect] = [shown.item, shown.itemEffect ?? ''];
     if (shown.lastItem) [real.lastItem, real.lastItemEffect] = [shown.lastItem, shown.lastItemEffect ?? ''];
+    this.keepRuledOut(disguise, real);
     Object.assign(disguise, was);
     if (this.leadStillIn.has(disguise.side)) this.leads.set(disguise.side, real);
   }

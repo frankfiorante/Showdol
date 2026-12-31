@@ -3,6 +3,7 @@
 import {Dex, toID} from '@pkmn/sim';
 import table from '@/data/randbats-sets.json';
 import {lookupBySpecies} from '@/engine/hints';
+import type {RuledOut} from '@/engine/rule-outs';
 
 export interface KnownSpecies {
   /** The level Random Battles give it. */
@@ -29,10 +30,8 @@ export interface Seen {
   teraType?: string;
   /** Whether it was its side's lead. */
   lead?: boolean;
-  /** Whether it has used two different moves in one stint while a Choice item would have locked it. */
-  noChoiceItem?: boolean;
-  /** Whether it has used two different moves in one stint while Gorilla Tactics would have locked it. */
-  noGorillaTactics?: boolean;
+  /** Items and abilities it has been shown not to have, which count only while its own are unknown. */
+  ruledOut?: RuledOut;
 }
 
 export interface LikelySet {
@@ -89,7 +88,15 @@ export function randbatsLevel(species: string) {
   return lookupBySpecies(known, species)?.level;
 }
 
-const CHOICE_ITEMS = ['choiceband', 'choicescarf', 'choicespecs'];
+const itemRuledOut = (seen: Seen, item: string) => seen.item === undefined && !!seen.ruledOut?.items.includes(item);
+const abilityRuledOut = (seen: Seen, ability: string) => !seen.ability && !!seen.ruledOut?.abilities.includes(ability);
+
+/** Its commonest Random Battle ability it hasn't been shown not to have, or else any of its species'. */
+function otherAbility(species: string, data: KnownSpecies, seen: Seen) {
+  const fromSets = [...data.sets].sort(([a], [b]) => b - a).map(([, , , , ability]) => ability);
+  const any = Object.values(Dex.species.get(species).abilities).map(toID);
+  return [...fromSets, ...any].find(a => !abilityRuledOut(seen, a));
+}
 
 /** Every reveal that doesn't fit a set rules it out, unless nothing fits: then the closest set wins. */
 export function likelySet(species: string, seen: Seen): LikelySet | undefined {
@@ -106,7 +113,7 @@ export function likelySet(species: string, seen: Seen): LikelySet | undefined {
     const teraShare = seen.teraType ? (teras[seen.teraType] ?? 0) / Object.values(teras).reduce((a, b) => a + b, 0) : 1;
     const misses = seen.moves.filter(m => !pool.includes(m)).length + Number(!!seen.ability && seen.ability !== ability) +
       Number(seen.item !== undefined && seen.item !== item) + Number(!teraShare) + Number(!times) +
-      Number(!!seen.noChoiceItem && CHOICE_ITEMS.includes(item)) + Number(!!seen.noGorillaTactics && ability === 'gorillatactics');
+      Number(itemRuledOut(seen, item)) + Number(abilityRuledOut(seen, ability));
     const score = -misses * 1e6 + Math.log((times || 1) * (teraShare || 1));
     if (score > bestScore) [best, bestScore] = [set, score];
   }
@@ -115,9 +122,9 @@ export function likelySet(species: string, seen: Seen): LikelySet | undefined {
   const unseen = moves.split(' ').filter(m => !seen.moves.includes(m));
   return {
     moves: [...seen.moves, ...unseen].slice(0, Math.max(4, seen.moves.length)),
-    ability: seen.ability ?? ability,
-    // Some species only ever get a Choice item, which one shown not to have it has lost or never had.
-    item: seen.item ?? (seen.noChoiceItem && CHOICE_ITEMS.includes(item) ? '' : item),
+    ability: seen.ability ?? (abilityRuledOut(seen, ability) ? otherAbility(species, data, seen) ?? ability : ability),
+    // A species whose every set has an item it has been shown not to have holds another, or none.
+    item: seen.item ?? (itemRuledOut(seen, item) ? '' : item),
     teraType: seen.teraType ?? teras[0]?.[0] ?? 'Normal',
     ...spread(evs),
   };
