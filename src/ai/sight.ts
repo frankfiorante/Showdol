@@ -37,7 +37,7 @@ export class Sight {
     const stint = this.reader.stint(view);
     const ruledOut = this.reader.ruledOut(view);
     const mon = real.transformed
-      ? transformed(real, view, seen(view, this.reader.isLead(view), ruledOut))
+      ? transformed(real, view, seen(view, this.reader.isLead(view), ruledOut), stint.lockable)
       : guess(real, view, this.posing(view, stint) ?? asShown(view, this.reader.isLead(view), ruledOut), stint.lockable);
     return {mon, sleepAttempts: view.statusState.sleepTurns};
   }
@@ -191,12 +191,14 @@ function shownVolatiles(real: Pokemon, known: Known) {
 }
 
 // Transform copies the AI's own Pokémon's species, stats, moves and ability, but not the item, HP or Tera type.
-function transformed(real: Pokemon, view: ClientPokemon, shown: Seen): Pokemon {
+function transformed(real: Pokemon, view: ClientPokemon, shown: Seen, lockable: Lockable): Pokemon {
   const likely = likelySet(view.baseSpeciesForme, shown);
   const known = {item: toID(view.item) === real.item, ability: true};
-  const locked = shownLock(real, known);
+  const held = heldItem(view);
+  const item = toID(held ?? likely?.item ?? '');
+  const locked = shownLock(real, known, guessedItemLock(real, held, real.battle.dex.items.get(item).isChoice, lockable));
   const hidden: Record<string | symbol, unknown> = {
-    item: toID(heldItem(view) ?? likely?.item ?? ''),
+    item,
     hp: Math.max(1, Math.round((view.hp / view.maxhp) * real.maxhp)),
     ...(!real.terastallized && {teraType: likely?.teraType ?? real.baseSpecies.types[0]}),
     // Copies, so the sim's handlers record this proxy as their holder in states the real battle never sees.
@@ -256,9 +258,14 @@ const abilitySuppressed = (real: Pokemon) => !!real.volatiles.gastroacid ||
 // A player expects a Choice item or Gorilla Tactics they guess at to lock it into the one move it has used since
 // coming in, while that could have locked it.
 function guessedChoiceLock(real: Pokemon, mon: Pokemon, look: Look, lockable: Lockable) {
-  if (look.held === undefined && mon.getItem().isChoice && !itemsSuppressed(real) && lockable.item.length === 1) return lockable.item[0];
+  const byItem = guessedItemLock(real, look.held, mon.getItem().isChoice, lockable);
+  if (byItem) return byItem;
   if (!look.ability && mon.ability === 'gorillatactics' && !abilitySuppressed(real) && lockable.ability.length === 1) return lockable.ability[0];
   return '';
+}
+
+function guessedItemLock(real: Pokemon, held: string | undefined, guessedChoice: boolean | undefined, lockable: Lockable) {
+  return held === undefined && guessedChoice && !itemsSuppressed(real) && lockable.item.length === 1 ? lockable.item[0] : '';
 }
 
 // The guess supplies everything hidden (moves, item, ability, stats); everything else is what shows on the field.

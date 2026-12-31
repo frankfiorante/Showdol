@@ -869,6 +869,55 @@ function checkRuledOutSets() {
 }
 checkRuledOutSets();
 
+// What shows by the way: an item Poltergeist hits, a transformed Ditto's likely Scarf lock, and nothing of a fainted Zoroark's disguise.
+function checkShownBySideEffects() {
+  const expect = (ok: boolean, what: string) => ok || fail(`shown by side effects: ${what}`);
+  const battle = (player: ReturnType<typeof setOf>[], ai: ReturnType<typeof setOf>[], aiChoices: string[], choices: string[]) => {
+    const s = new BattleSession({
+      playerTeam: Teams.pack(player as never), aiTeam: Teams.pack(ai as never),
+      battleSeed: 'sodium,99999999999999999999999999999999', aiSeed: 'sodium,aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      opponent: scripted(aiChoices),
+    });
+    s.start();
+    for (const choice of choices) s.choose(choice);
+    const sight = new Sight(s.sim.sides[1]);
+    sight.catchUp();
+    return sight.foeActive()!.mon;
+  };
+  const wall = setOf('Garganacl', 'Purifying Salt', 'Leftovers', ['Stealth Rock', 'Recover', 'Iron Defense', 'Calm Mind']);
+
+  const houndstone = setOf('Houndstone', 'Fluffy', 'Leftovers', ['Poltergeist', 'Body Press', 'Will-O-Wisp', 'Roar']);
+  const weavile = battle([setOf('Weavile', 'Pickpocket', 'Heavy-Duty Boots', ['Swords Dance', 'Knock Off', 'Triple Axel', 'Ice Shard'])], [houndstone], ['move 1'], ['move 2']);
+  expect(weavile.item === 'heavydutyboots' && weavile.moveSlots.some(m => m.id === 'swordsdance'),
+    `a Weavile whose Boots Poltergeist showed is pictured with a Boots set, not ${weavile.moveSlots.map(m => m.id)}`);
+
+  const ditto = battle([setOf('Ditto', 'Imposter', 'Choice Scarf', ['Transform'])], [wall], ['move 2'], ['move 2']);
+  expect(ditto.moveSlots.every(m => !m.disabled === (m.id === 'recover')), "a transformed Ditto, likely Scarfed, is expected to stay locked into the one move it used");
+
+  const reader = new IllusionAwareReader(new ClientBattle(gens, 'p2' as never), onlyIllusionCouldShow);
+  const lines = [
+    '|player|p1|Player||', '|player|p2|AI||', '|teamsize|p1|3', '|teamsize|p2|1', '|gen|9', '|start',
+    '|switch|p1a: Pikachu|Pikachu, L93, M|100/100', '|switch|p2a: Blissey|Blissey, L80, F|100/100', '|turn|1',
+    '|move|p2a: Blissey|Seismic Toss|p1a: Pikachu', '|-damage|p1a: Pikachu|60/100',
+    '|move|p1a: Pikachu|Volt Switch|p2a: Blissey', '|-damage|p2a: Blissey|90/100',
+    '|switch|p1a: Zoroark|Zoroark, L83, M|100/100', '|upkeep', '|turn|2',
+    '|switch|p1a: Pikachu|Pikachu, L93, M|100/100', '|move|p2a: Blissey|Toxic|p1a: Pikachu', '|-status|p1a: Pikachu|tox', '|upkeep', '|turn|3',
+    '|move|p1a: Pikachu|Nasty Plot|p1a: Pikachu', '|-boost|p1a: Pikachu|spa|2',
+    '|move|p2a: Blissey|Seismic Toss|p1a: Pikachu', '|-damage|p1a: Pikachu|0 fnt', '|faint|p1a: Pikachu', '|upkeep',
+    '|switch|p1a: Raichu|Raichu, L90, M|100/100', '|turn|4',
+  ];
+  for (const line of lines) {
+    const {args, kwArgs} = Protocol.parseBattleLine(line);
+    reader.add(args as string[], kwArgs as Record<string, unknown>);
+  }
+  const pikachu = reader.client.p1.team.find(p => p.speciesForme === 'Pikachu')!;
+  const zoroark = reader.client.p1.team.find(p => p.speciesForme === 'Zoroark')!;
+  expect(zoroark.fainted && !pikachu.fainted, 'a known Zoroark that faints in disguise leaves the Pikachu it posed as standing');
+  expect(!reader.ruledOut(pikachu).items.includes('leftovers'), "a Pikachu isn't ruled out of Leftovers from its disguise left standing, hurt, when Zoroark fainted");
+  console.log('Poltergeist shows an item as its own, a transformed Ditto stays Scarf-locked, and a fainted disguise shows nothing');
+}
+checkShownBySideEffects();
+
 const ruledOutCounts = new Map<string, number>();
 // Without a Zoroark on the foe's team to pose as its teammates, nothing a foe is shown not to have may be what it has.
 function checkRuledOut(sim: Battle, where: string) {

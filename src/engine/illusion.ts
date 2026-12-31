@@ -21,7 +21,7 @@ const blank = (p: ClientPokemon): Kept => ({
 });
 
 /** How the client marks an item a Pokémon shows that it started with. Not "found", which Pickup gives another's item. */
-export const OWN_ITEM_EFFECTS = ['', 'frisked', 'harvested'];
+export const OWN_ITEM_EFFECTS = ['', 'frisked', 'harvested', 'disturbed'];
 
 /** Whether what it holds, if anything is known, is the item it started with. */
 const holdsOwnItem = (p: ClientPokemon) => !p.lastItem && (!p.item || OWN_ITEM_EFFECTS.includes(p.itemEffect));
@@ -194,6 +194,14 @@ export class IllusionAwareReader {
       const giver = side.foe.active[0];
       this.client.add(args as never, kwArgs as never);
       if (giver && this.swappers.has(giver) && !giver.lastItem) [giver.lastItem, giver.lastItemEffect] = [side.active[0]!.item, 'given away'];
+      return;
+    }
+    // Poltergeist shows what it holds, even an item it's already known to have been given.
+    if (side && cmd === '-activate' && args[2] === 'move: Poltergeist') {
+      const target = side.active[0];
+      const [item, itemEffect] = [target?.item, target?.itemEffect];
+      this.client.add(args as never, kwArgs as never);
+      if (target && item && target.item === item) target.itemEffect = itemEffect!;
       return;
     }
     // The sim logs a disguised Zoroark's faint under its disguise's name unless a hit broke the Illusion first.
