@@ -77,6 +77,10 @@ interface Entry {
 
 type Rule = (p: ClientPokemon, kind: keyof RuledOut, ids: string[]) => void;
 
+// A Zoroark known to be on the team can be what left or came back under its name, at an HP of its own.
+const illusionStanding = (p: ClientPokemon) =>
+  p.side.team.some(q => q !== p && !q.fainted && Object.values(q.species.abilities).includes('Illusion'));
+
 const sourceId = (from: unknown) => toID(String(from ?? '').replace(/^(item|ability|move): /, ''));
 
 /**
@@ -253,7 +257,7 @@ export class RuleOutWatch {
     this.entries.set(p, {itemWorks: this.itemWorks(p), abilityWorks: abilitiesWork(this.client, p), gravity: !!this.client.field.pseudoWeather.gravity});
     const hp = this.leftAt.get(p);
     this.leftAt.delete(p);
-    if (hp !== undefined && p.hp === hp) this.noAbility(p, ['regenerator']);
+    if (hp !== undefined && p.hp === hp && !illusionStanding(p)) this.noAbility(p, ['regenerator']);
   }
 
   // Abilities and items that announce themselves do it as their holder comes in, before anyone moves.
@@ -276,7 +280,7 @@ export class RuleOutWatch {
     if (p.hp <= 0 || this.disguised(p) || !abilitiesWork(this.client, p)) return;
     // Natural Cure shows as it cures, before the switch.
     if (p.status) this.noAbility(p, ['naturalcure']);
-    if (p.hp < p.maxhp && !p.ability && !p.baseAbility) this.leftAt.set(p, p.hp);
+    if (p.hp < p.maxhp && !p.ability && !p.baseAbility && !illusionStanding(p)) this.leftAt.set(p, p.hp);
   }
 
   private noLeftovers() {

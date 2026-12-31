@@ -114,11 +114,13 @@ export class IllusionAwareReader {
         if (lockable.ability.length > 1 && !p.ability && !p.baseAbility) this.ruleOut(p, {items: [], abilities: ['gorillatactics']});
       }
     }
+    // A line from an item names its holder: first on -item and -enditem, else as [of] if it hurt or helped another.
+    const fromItem = String(kwArgs.from ?? '').startsWith('item:');
+    const holder = args[0] === '-item' || args[0] === '-enditem' ? args[1] : fromItem ? kwArgs.of ?? args[1] : undefined;
     for (const [p, [item, lastItem]] of items) {
       const shown = this.itemsShown.get(p);
       if (!shown) continue;
-      const named = [args[1], kwArgs.of].some(id => typeof id === 'string' && /^p[12][a-z]: /.test(id) && this.client.getPokemon(id as never) === p);
-      const reveal = named && (args[0] === '-item' || args[0] === '-enditem' || String(kwArgs.from ?? '').startsWith('item:'));
+      const reveal = typeof holder === 'string' && /^p[12][a-z]: /.test(holder) && this.client.getPokemon(holder as never) === p;
       if (p.item !== item || (reveal && p.item)) Object.assign(shown, {item: p.item, itemEffect: p.itemEffect});
       if (p.lastItem !== lastItem || (reveal && !p.item && p.lastItem)) Object.assign(shown, {lastItem: p.lastItem, lastItemEffect: p.lastItemEffect});
     }
@@ -253,6 +255,11 @@ export class IllusionAwareReader {
       lastItem: items.lastItem ?? '',
       terastallized: (was && p.terastallized === was.terastallized ? undefined : p.terastallized) || undefined,
     };
+  }
+
+  /** How p looked as its stint began, or null if it was new then: before a Zoroark posing as it showed anything. */
+  beforeStint(p: ClientPokemon) {
+    return this.before.get(p) ?? null;
   }
 
   /** Whether p's stint so far showed what only a Zoroark posing as it could: a move, or coming in with another Tera. */

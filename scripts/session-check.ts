@@ -918,6 +918,55 @@ function checkShownBySideEffects() {
 }
 checkShownBySideEffects();
 
+// What one Pokémon shows mustn't land on another: the one an item hurt, the one a Zoroark posed as, or a Zoroark's name.
+function checkShownByWhom() {
+  const expect = (ok: boolean, what: string) => ok || fail(`shown by whom: ${what}`);
+  const read = (lines: string[]) => {
+    const reader = new IllusionAwareReader(new ClientBattle(gens, 'p2' as never), onlyIllusionCouldShow);
+    const start = ['|player|p1|Player||', '|player|p2|AI||', '|teamsize|p1|3', '|teamsize|p2|1', '|gen|9', '|start'];
+    for (const line of [...start, ...lines]) {
+      const {args, kwArgs} = Protocol.parseBattleLine(line);
+      reader.add(args as string[], kwArgs as Record<string, unknown>);
+    }
+    return {reader, named: (species: string) => reader.client.p1.team.find(p => p.speciesForme === species)!};
+  };
+
+  const helmet = read([
+    '|switch|p1a: Garchomp|Garchomp, L74, M|100/100', '|switch|p2a: Blissey|Blissey, L80, F|100/100', '|turn|1',
+    '|move|p1a: Garchomp|Earthquake|p2a: Blissey', '|-damage|p2a: Blissey|70/100', '|-damage|p1a: Garchomp|90/100|[from] item: Life Orb', '|upkeep', '|turn|2',
+    '|switch|p1a: Raichu|Raichu, L90, M|100/100', '|upkeep', '|turn|3', '|switch|p1a: Garchomp|Garchomp, L74, M|90/100',
+    '|move|p1a: Garchomp|Outrage|p2a: Blissey', '|-damage|p2a: Blissey|40/100', '|-damage|p1a: Garchomp|73/100|[from] item: Rocky Helmet|[of] p2a: Blissey',
+  ]);
+  expect(!helmet.reader.stint(helmet.named('Garchomp')).item, "a Garchomp hurt by a foe's Rocky Helmet isn't taken to have shown its own Life Orb again");
+
+  const regenerator = read([
+    '|switch|p1a: Zoroark|Zoroark, L83, M|100/100', '|switch|p2a: Blissey|Blissey, L80, F|100/100', '|turn|1',
+    '|switch|p1a: Slowking|Slowking, L85, M|100/100', '|move|p2a: Blissey|Seismic Toss|p1a: Slowking', '|-damage|p1a: Slowking|60/100', '|upkeep', '|turn|2',
+    '|switch|p1a: Raichu|Raichu, L90, M|100/100', '|upkeep', '|turn|3', '|switch|p1a: Slowking|Slowking, L85, M|60/100', '|upkeep', '|turn|4',
+  ]);
+  expect(!regenerator.reader.ruledOut(regenerator.named('Slowking')).abilities.includes('regenerator'),
+    "a Slowking back at the HP it left with isn't ruled out of Regenerator while a Zoroark seen on its team could have been either");
+
+  const s = new BattleSession({
+    playerTeam: Teams.pack([
+      setOf('Zoroark', 'Illusion', 'Life Orb', ['Knock Off', 'Dark Pulse', 'Flamethrower', 'Sludge Bomb']),
+      setOf('Corviknight', 'Pressure', 'Leftovers', ['Brave Bird', 'Body Press', 'Roost', 'Defog']),
+      setOf('Pikachu', 'Lightning Rod', 'Light Ball', ['Volt Tackle', 'Surf', 'Knock Off', 'Play Rough']),
+    ] as never),
+    aiTeam: Teams.pack(['Blissey', 'Chansey'].map(sp => setOf(sp, 'Natural Cure', 'Heavy-Duty Boots', ['Soft-Boiled', 'Protect', 'Wish', 'Calm Mind'])) as never),
+    battleSeed: 'sodium,33333333333333333333333333333333', aiSeed: 'sodium,44444444444444444444444444444444',
+    opponent: scripted([]),
+  });
+  s.start();
+  s.choose('move 1');
+  const v = s.choose('move 2').view;
+  expect(v.me.team.find(p => p.name === 'Zoroark')!.disguise === 'Pikachu', 'Zoroark is still posing as Pikachu');
+  const pikachu = v.me.team.find(p => p.name === 'Pikachu')!.seenByFoe;
+  expect(pikachu === null, `the benched Pikachu a given-away Zoroark poses as shows as unseen, not ${JSON.stringify(pikachu)}`);
+  console.log("what an item, a Zoroark or its disguise shows lands only on the Pokémon that showed it");
+}
+checkShownByWhom();
+
 const ruledOutCounts = new Map<string, number>();
 // Without a Zoroark on the foe's team to pose as its teammates, nothing a foe is shown not to have may be what it has.
 function checkRuledOut(sim: Battle, where: string) {

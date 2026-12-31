@@ -392,11 +392,15 @@ export class BattleSession {
     if (p.isActive && p.illusion && shown && this.foeReader.disguiseGivenAway(shown)) return this.seenGivenAway(p, shown);
     const known = this.foeClient.p1.team.find(c => c.originalIdent === `p1: ${p.name}`);
     if (!known) return null;
+    // While a Zoroark that has given itself away poses as p, what the stint showed is the Zoroark's.
+    const posedAs = !p.isActive && known === shown && this.foeReader.disguiseGivenAway(known);
+    const own = posedAs ? this.foeReader.beforeStint(known) : known;
+    if (!own) return null;
     // Transform copies the AI's own Pokémon's moves and ability.
     const copied = p.transformed;
     const ability = copied || [known.ability, known.baseAbility].some(a => toID(abilityName(known, a)) === p.ability);
-    const item = p.item ? toID(itemName(known.item)) === p.item : !!itemName(known.lastItem);
-    const moves = p.moveSlots.filter(m => copied || known.moveSlots.some(k => k.id === m.id)).map(m => m.move);
+    const item = p.item ? toID(itemName(own.item)) === p.item : !!itemName(own.lastItem);
+    const moves = p.moveSlots.filter(m => copied || own.moveSlots.some(k => k.id === m.id)).map(m => m.move);
     return {ability, item, moves};
   }
 
