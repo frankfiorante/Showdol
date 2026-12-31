@@ -3,6 +3,7 @@
 import {Dex, toID} from '@pkmn/sim';
 import table from '@/data/randbats-sets.json';
 import {lookupBySpecies} from '@/engine/hints';
+import type {IllusionClues} from '@/engine/illusion';
 import type {RuledOut} from '@/engine/rule-outs';
 
 export interface KnownSpecies {
@@ -68,6 +69,17 @@ const illusionMovepool = new Set(illusionSpecies.flatMap(id => known[id].movepoo
 export function onlyIllusionCouldShow(species: string, move: string) {
   return !canHave(species, move) && illusionMovepool.has(move);
 }
+
+const teraTypes = (data: KnownSpecies) => Object.values(data.tera).flatMap(Object.keys);
+const illusionTeras = new Set(illusionSpecies.flatMap(id => teraTypes(known[id])));
+
+export const illusionClues: IllusionClues = {
+  move: onlyIllusionCouldShow,
+  tera: (species, type) => {
+    const data = lookupBySpecies(known, species);
+    return {species: !data || teraTypes(data).includes(type), illusion: illusionTeras.has(type)};
+  },
+};
 
 /** The likeliest Pokémon with Illusion to have shown the moves, of the species its side hasn't already shown. */
 export function illusionPoser(moves: string[], shownBaseSpecies: Set<string>) {

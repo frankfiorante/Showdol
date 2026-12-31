@@ -15,7 +15,7 @@ import {
 } from './modifiers';
 import {decisionSeed, type Opponent} from './opponent';
 import {heuristicOpponent} from '@/ai/heuristic';
-import {onlyIllusionCouldShow} from '@/ai/sets';
+import {illusionClues} from '@/ai/sets';
 import {asOne} from '@/ai/sight';
 import type {
   BattleResult, BattleView, ConditionView, Frame, FrameMon, MoveOption, PokemonView, Prompt, SeenByFoe, SideView,
@@ -82,7 +82,7 @@ export class BattleSession {
     this.sim = new Battle({formatid: FORMAT as never, seed: init.battleSeed as PRNGSeed});
     this.client = new ClientBattle(gens, 'p1' as never, this.playerSets as never);
     this.foeClient = new ClientBattle(gens, 'p2' as never, clientSets('p2', Teams.unpack(init.aiTeam)!) as never);
-    this.foeReader = new IllusionAwareReader(this.foeClient, onlyIllusionCouldShow);
+    this.foeReader = new IllusionAwareReader(this.foeClient, illusionClues);
     this.formatter = new LogFormatter('p1', this.client);
     this.recordUsedMoves();
     this.sim.setPlayer('p1', {name: PLAYER, team: init.playerTeam});

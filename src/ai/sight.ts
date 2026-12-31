@@ -5,7 +5,7 @@ import {clientSets, gens} from '@/engine/gens';
 import {IllusionAwareReader, OWN_ITEM_EFFECTS, type Lockable, type Stint} from '@/engine/illusion';
 import {addRuledOut, noneRuledOut, type RuledOut} from '@/engine/rule-outs';
 import {FORMAT} from '@/engine/puzzle';
-import {illusionPoser, likelySet, onlyIllusionCouldShow, randbatsLevel, type Seen} from './sets';
+import {illusionClues, illusionPoser, likelySet, randbatsLevel, type Seen} from './sets';
 
 /** One side's view of the battle: its own channel of the log, the same as a Showdown player gets. */
 export class Sight {
@@ -15,7 +15,7 @@ export class Sight {
 
   constructor(private readonly side: Side) {
     this.client = new ClientBattle(gens, side.id as never, clientSets(side.id as 'p1' | 'p2', side.team) as never);
-    this.reader = new IllusionAwareReader(this.client, onlyIllusionCouldShow);
+    this.reader = new IllusionAwareReader(this.client, illusionClues);
   }
 
   catchUp() {

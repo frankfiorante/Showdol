@@ -39,6 +39,16 @@ const hasIllusion = (p: ClientPokemon) => Object.values(p.species.abilities).inc
 
 const SWAPS = ['move: Trick', 'move: Switcheroo'];
 
+/** What Random Battles give each species, to tell it from a Zoroark posing as it. */
+export interface IllusionClues {
+  /** Whether only a Pokémon with Illusion posing as the species could have shown the move. */
+  move(species: string, move: string): boolean;
+  /** Whether the species, and whether a Pokémon with Illusion, can Terastallize into the type. */
+  tera(species: string, type: string): {species: boolean; illusion: boolean};
+}
+
+const noClues: IllusionClues = {move: () => false, tera: () => ({species: true, illusion: false})};
+
 /** What a Pokémon has shown since it last switched in. */
 export interface Stint extends Pick<Kept, 'item' | 'itemEffect' | 'lastItem' | 'terastallized'> {
   /** Moves it has shown, used or not. */
@@ -78,13 +88,15 @@ export class IllusionAwareReader {
   private readonly itemsShown = new Map<ClientPokemon, Partial<Pick<Kept, 'item' | 'itemEffect' | 'lastItem' | 'lastItemEffect'>>>();
   /** Active Pokémon that came in with a Tera other than theirs, or none, which only a Zoroark posing as one does. */
   private readonly teraMissing = new Set<ClientPokemon>();
+  /** Pokémon whose Tera was shown while a Zoroark could have been posing as them, so may have been the Zoroark's. */
+  private readonly teraMaybeIllusion = new Set<ClientPokemon>();
   /** What each Pokémon has been shown not to have, in the stints a Zoroark can't have been posing as it. */
   private readonly ruledOutBefore = new Map<ClientPokemon, RuledOut>();
   /** What each active Pokémon has been shown not to have since it came in. */
   private readonly ruledOutNow = new Map<ClientPokemon, RuledOut>();
   private readonly watch: RuleOutWatch;
 
-  constructor(readonly client: ClientBattle, private readonly onlyIllusionCouldShow: (species: string, move: string) => boolean = () => false) {
+  constructor(readonly client: ClientBattle, private readonly clues: IllusionClues = noClues) {
     this.watch = new RuleOutWatch(client, (p, kind, ids) => this.ruleOut(p, {...noneRuledOut(), [kind]: ids}), p => this.disguiseGivenAway(p));
   }
 
@@ -113,6 +125,11 @@ export class IllusionAwareReader {
         if (lockable.item.length > 1 && !p.item && !p.lastItem) this.ruleOut(p, {items: CHOICE_ITEMS, abilities: []});
         if (lockable.ability.length > 1 && !p.ability && !p.baseAbility) this.ruleOut(p, {items: [], abilities: ['gorillatactics']});
       }
+    }
+    // A Choice lock holds only a move still in the moveset, which Transform replaces, so it can lock afresh after.
+    if (args[0] === '-transform' && /^p[12][a-z]: /.test(args[1] ?? '')) {
+      const transformed = this.client.getPokemon(args[1] as never);
+      if (transformed && this.lockable.has(transformed)) this.lockable.set(transformed, {item: [], ability: []});
     }
     // A line from an item names its holder: first on -item and -enditem, else as [of] if it hurt or helped another.
     const fromItem = String(kwArgs.from ?? '').startsWith('item:');
@@ -150,6 +167,8 @@ export class IllusionAwareReader {
       // them Terastallized, so it would add a second one; it's matched to the known one, and its Tera put right after.
       const tera = /, tera:([a-z]+)/i.exec(args[2] ?? '')?.[1];
       const lookalike = this.teraLookalike(side, ident, args[2] ?? '');
+      // Coming in without a Tera it was seen with gives nothing away if a Zoroark may have shown that one.
+      const teraInDoubt = !!lookalike?.terastallized && this.teraMaybeIllusion.has(lookalike);
       this.client.add((lookalike ? [cmd, ident, lookalike.details, ...args.slice(3)] : args) as never, kwArgs as never);
       const entered = side.active[0];
       if (entered && lookalike) entered.terastallized = tera as ClientPokemon['terastallized'];
@@ -162,7 +181,7 @@ export class IllusionAwareReader {
       if (entered) this.lockable.set(entered, {item: [], ability: []});
       if (entered) this.itemsShown.set(entered, {});
       if (entered) this.ruledOutNow.set(entered, noneRuledOut());
-      if (entered && lookalike && !hasIllusion(entered)) this.teraMissing.add(entered);
+      if (entered && lookalike && !hasIllusion(entered) && !teraInDoubt) this.teraMissing.add(entered);
       else if (entered) this.teraMissing.delete(entered);
       if (entered && !this.leads.has(side)) {
         this.leads.set(side, entered);
@@ -204,6 +223,13 @@ export class IllusionAwareReader {
       const [item, itemEffect] = [target?.item, target?.itemEffect];
       this.client.add(args as never, kwArgs as never);
       if (target && item && target.item === item) target.itemEffect = itemEffect!;
+      return;
+    }
+    if (side && cmd === '-terastallize') {
+      const terastallizing = side.active[0];
+      this.client.add(args as never, kwArgs as never);
+      const could = terastallizing && this.clues.tera(terastallizing.speciesForme, args[2]);
+      if (could && could.illusion && !hasIllusion(terastallizing) && this.zoroarkMayBeHidden(terastallizing)) this.teraMaybeIllusion.add(terastallizing);
       return;
     }
     // The sim logs a disguised Zoroark's faint under its disguise's name unless a hit broke the Illusion first.
@@ -264,8 +290,11 @@ export class IllusionAwareReader {
 
   /** Whether p's stint so far showed what only a Zoroark posing as it could: a move, or coming in with another Tera. */
   disguiseGivenAway(p: ClientPokemon) {
-    return this.zoroarkMayBeHidden(p) &&
-      (this.teraMissing.has(p) || this.stint(p).shown.some(move => this.onlyIllusionCouldShow(p.speciesForme, move)));
+    if (!this.zoroarkMayBeHidden(p)) return false;
+    const {shown, terastallized} = this.stint(p);
+    const could = terastallized && this.clues.tera(p.speciesForme, terastallized);
+    return this.teraMissing.has(p) || (!!could && !could.species && could.illusion) ||
+      shown.some(move => this.clues.move(p.speciesForme, move));
   }
 
   /** The one Pokémon with Illusion already seen on p's side and still standing, which must be what posed as p. */
@@ -288,7 +317,10 @@ export class IllusionAwareReader {
   /** Files what its stint showed it doesn't have under the Pokémon that was really in: itself, or its Zoroark. */
   private keepRuledOut(p: ClientPokemon, under = p) {
     if (!this.ruledOutBefore.has(under)) this.ruledOutBefore.set(under, noneRuledOut());
-    addRuledOut(this.ruledOutBefore.get(under)!, this.ruledOutNow.get(p) ?? noneRuledOut());
+    const {items, abilities} = this.ruledOutNow.get(p) ?? noneRuledOut();
+    // A disguise's stint can't rule out what its Zoroark is already known to have had, only what it holds then.
+    const known = {items: under.item || under.lastItem ? [] : items, abilities: under.ability || under.baseAbility ? [] : abilities};
+    addRuledOut(this.ruledOutBefore.get(under)!, under === p ? {items, abilities} : known);
     this.ruledOutNow.delete(p);
   }
 
@@ -334,7 +366,8 @@ export class IllusionAwareReader {
       if (!was.moveSlots.some(s => s.id === slot.id) || extra > 0) real.rememberMove(slot.name, extra);
     }
     const shown = this.itemsShown.get(disguise) ?? {};
-    if (shown.item && !real.item) [real.item, real.itemEffect] = [shown.item, shown.itemEffect ?? ''];
+    // What it was last seen holding in the stint is what it holds now, even nothing once it lost an item.
+    if (shown.item !== undefined || shown.lastItem) [real.item, real.itemEffect] = [shown.item ?? '', shown.itemEffect ?? ''];
     if (shown.lastItem) [real.lastItem, real.lastItemEffect] = [shown.lastItem, shown.lastItemEffect ?? ''];
     this.keepRuledOut(disguise, real);
     Object.assign(disguise, was);

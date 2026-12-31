@@ -1,6 +1,6 @@
 import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import {join} from 'node:path';
-import {PRNG, State, Teams, extractChannelMessages, toID, type Battle} from '@pkmn/sim';
+import {Battle, PRNG, Pokemon, State, Teams, extractChannelMessages, toID} from '@pkmn/sim';
 import {Battle as ClientBattle} from '@pkmn/client';
 import {Protocol} from '@pkmn/protocol';
 import {heuristicOpponent} from '@/ai/heuristic';
@@ -9,7 +9,8 @@ import {BattleSession, ChoiceError, type Opponent, type StepResult} from '@/engi
 import {generateTeams} from '@/engine/practice-teams';
 import {clientSets, gens} from '@/engine/gens';
 import {IllusionAwareReader} from '@/engine/illusion';
-import {onlyIllusionCouldShow} from '@/ai/sets';
+import {illusionClues, onlyIllusionCouldShow} from '@/ai/sets';
+import randbatsSets from '@/data/randbats-sets.json';
 import {frameField, type BattleView, type Frame, type FrameMon, type PokemonView} from '@/engine/view';
 import type {PuzzleFile} from '@/engine/puzzle';
 
@@ -237,7 +238,7 @@ checkImpossibleMoves();
 /** A side's channel of the log, read the way the AI's Sight reads it. */
 function sideReader(sim: Battle, side: 'p1' | 'p2') {
   const channel = side === 'p1' ? 1 : 2;
-  const reader = new IllusionAwareReader(new ClientBattle(gens, side as never, clientSets(side, sim[side].team) as never), onlyIllusionCouldShow);
+  const reader = new IllusionAwareReader(new ClientBattle(gens, side as never, clientSets(side, sim[side].team) as never), illusionClues);
   for (const line of extractChannelMessages(sim.log.join('\n'), [channel])[channel]) {
     const {args, kwArgs} = Protocol.parseBattleLine(line);
     reader.add(args as string[], kwArgs as Record<string, unknown>);
@@ -621,9 +622,10 @@ function checkSleepThroughDisguise() {
 checkSleepThroughDisguise();
 
 // A Pikachu that Terastallized can't come back in without its Tera, so a Zoroark posing as it gives itself away.
+// Pikachu Terastallizes Water, as no Random Battle Zoroark can, so a Pikachu seen without it later can only be one.
 function checkPosingAsTerastallized() {
   const expect = (ok: boolean, what: string) => ok || fail(`posing as a Terastallized Pokémon: ${what}`);
-  const pikachu = setOf('Pikachu', 'Lightning Rod', 'Light Ball', ['Volt Tackle', 'Surf', 'Knock Off', 'Play Rough']);
+  const pikachu = {...setOf('Pikachu', 'Lightning Rod', 'Light Ball', ['Volt Tackle', 'Surf', 'Knock Off', 'Play Rough']), teraType: 'Water'};
   const zoroark = setOf('Zoroark', 'Illusion', 'Life Orb', ['Nasty Plot', 'Dark Pulse', 'Flamethrower', 'Sludge Bomb']);
   const corviknight = setOf('Corviknight', 'Pressure', 'Leftovers', ['Brave Bird', 'Body Press', 'Roost', 'Defog']);
   for (const [how, team, switches] of [
@@ -647,7 +649,7 @@ function checkPosingAsTerastallized() {
     expect(species === 'Zoroark', `the un-Terastallized "Pikachu" that came in ${how} is pictured as the Zoroark it is, not ${species}`);
     s.choose('switch 3');
     const real = aiReader(s).named('Pikachu');
-    expect(real.length === 1 && real[0].terastallized === 'Dark' && real[0].moveSlots.some(m => m.id === 'surf'),
+    expect(real.length === 1 && real[0].terastallized === 'Water' && real[0].moveSlots.some(m => m.id === 'surf'),
       `the real Pikachu keeps its Tera and the Surf it showed once a Zoroark posed as it ${how}`);
   }
   console.log('a Zoroark posing as a Terastallized Pokémon gives itself away');
@@ -894,7 +896,7 @@ function checkShownBySideEffects() {
   const ditto = battle([setOf('Ditto', 'Imposter', 'Choice Scarf', ['Transform'])], [wall], ['move 2'], ['move 2']);
   expect(ditto.moveSlots.every(m => !m.disabled === (m.id === 'recover')), "a transformed Ditto, likely Scarfed, is expected to stay locked into the one move it used");
 
-  const reader = new IllusionAwareReader(new ClientBattle(gens, 'p2' as never), onlyIllusionCouldShow);
+  const reader = new IllusionAwareReader(new ClientBattle(gens, 'p2' as never), illusionClues);
   const lines = [
     '|player|p1|Player||', '|player|p2|AI||', '|teamsize|p1|3', '|teamsize|p2|1', '|gen|9', '|start',
     '|switch|p1a: Pikachu|Pikachu, L93, M|100/100', '|switch|p2a: Blissey|Blissey, L80, F|100/100', '|turn|1',
@@ -922,7 +924,7 @@ checkShownBySideEffects();
 function checkShownByWhom() {
   const expect = (ok: boolean, what: string) => ok || fail(`shown by whom: ${what}`);
   const read = (lines: string[]) => {
-    const reader = new IllusionAwareReader(new ClientBattle(gens, 'p2' as never), onlyIllusionCouldShow);
+    const reader = new IllusionAwareReader(new ClientBattle(gens, 'p2' as never), illusionClues);
     const start = ['|player|p1|Player||', '|player|p2|AI||', '|teamsize|p1|3', '|teamsize|p2|1', '|gen|9', '|start'];
     for (const line of [...start, ...lines]) {
       const {args, kwArgs} = Protocol.parseBattleLine(line);
@@ -967,22 +969,133 @@ function checkShownByWhom() {
 }
 checkShownByWhom();
 
+// The Pokémon each Zoroark has come in disguised as, as the sim knows and the log doesn't say.
+const posedAs = new WeakMap<Battle, Set<string>>();
+const simAdd = Battle.prototype.add;
+Battle.prototype.add = function (this: Battle, ...parts: Parameters<Battle['add']>) {
+  const [cmd, mon] = parts;
+  if ((cmd === 'switch' || cmd === 'drag') && mon instanceof Pokemon && mon.illusion) {
+    if (!posedAs.has(this)) posedAs.set(this, new Set());
+    posedAs.get(this)!.add(mon.illusion.fullname);
+  }
+  return simAdd.apply(this, parts);
+};
+
+// A Zoroark's Tera tells it apart only when the species couldn't have it, its item goes with it, and Transform resets a lock.
+function checkWhatChanges() {
+  const expect = (ok: boolean, what: string) => ok || fail(`what changes: ${what}`);
+  const read = (team: number, lines: string[]) => {
+    const reader = new IllusionAwareReader(new ClientBattle(gens, 'p2' as never), illusionClues);
+    const start = ['|player|p1|Player||', '|player|p2|AI||', `|teamsize|p1|${team}`, '|teamsize|p2|1', '|gen|9', '|start'];
+    for (const line of [...start, ...lines]) {
+      const {args, kwArgs} = Protocol.parseBattleLine(line);
+      reader.add(args as string[], kwArgs as Record<string, unknown>);
+    }
+    return {reader, named: (species: string) => reader.client.p1.team.find(p => p.speciesForme === species)!};
+  };
+
+  const s = new BattleSession({
+    playerTeam: Teams.pack([
+      {...setOf('Zoroark', 'Illusion', 'Life Orb', ['Knock Off', 'Dark Pulse', 'Flamethrower', 'Sludge Bomb']), teraType: 'Poison'},
+      setOf('Corviknight', 'Pressure', 'Leftovers', ['Brave Bird', 'Body Press', 'Roost', 'Defog']),
+      setOf('Pikachu', 'Lightning Rod', 'Light Ball', ['Volt Tackle', 'Surf', 'Knock Off', 'Play Rough']),
+    ] as never),
+    aiTeam: Teams.pack([setOf('Blissey', 'Natural Cure', 'Heavy-Duty Boots', ['Soft-Boiled', 'Protect', 'Wish', 'Calm Mind'])] as never),
+    battleSeed: 'sodium,55555555555555555555555555555555', aiSeed: 'sodium,66666666666666666666666666666666',
+    opponent: scripted(Array(10).fill('move 4')),
+  });
+  s.start();
+  s.choose('move 1 terastallize');
+  s.choose('switch 2');
+  const v = s.choose('switch 3').view;
+  expect(v.me.active?.name === 'Pikachu' && !v.me.active.disguise, 'the real Pikachu comes in after a Zoroark posed as it and Terastallized Poison');
+  const sight = new Sight(s.sim.sides[1]);
+  sight.catchUp();
+  const species = sight.foeActive()!.mon.species.name;
+  expect(species === 'Pikachu', `a Pikachu without the Poison Tera only a Zoroark posing as it could have shown is pictured as Pikachu, not ${species}`);
+
+  const knocked = read(2, [
+    '|switch|p1a: Pikachu|Pikachu, L93, M|100/100', '|switch|p2a: Weavile|Weavile, L79, M|100/100', '|turn|1',
+    '|move|p2a: Weavile|Triple Axel|p1a: Pikachu', '|-damage|p1a: Pikachu|80/100', '|replace|p1a: Zoroark|Zoroark, L83, M', '|-end|p1a: Zoroark|Illusion',
+    '|move|p1a: Zoroark|Dark Pulse|p2a: Weavile', '|-damage|p2a: Weavile|50/100', '|-damage|p1a: Zoroark|70/100|[from] item: Life Orb', '|upkeep', '|turn|2',
+    '|switch|p1a: Pikachu|Pikachu, L93, M|70/100', '|move|p1a: Pikachu|Nasty Plot|p1a: Pikachu', '|-boost|p1a: Pikachu|spa|2',
+    '|move|p2a: Weavile|Knock Off|p1a: Pikachu', '|-damage|p1a: Pikachu|40/100', '|-enditem|p1a: Pikachu|Life Orb|[from] move: Knock Off|[of] p2a: Weavile',
+    '|upkeep', '|turn|3', '|switch|p1a: Raichu|Raichu, L90, M|100/100', '|turn|4',
+  ]);
+  const zoroark = knocked.named('Zoroark');
+  expect(!zoroark.item && zoroark.lastItem === 'lifeorb', `a known Zoroark whose Life Orb was knocked off in disguise holds nothing, not ${zoroark.item}`);
+
+  const ditto = read(1, [
+    '|switch|p1a: Ditto|Ditto, L88|100/100', '|switch|p2a: Blissey|Blissey, L80, F|100/100', '|turn|1',
+    '|move|p1a: Ditto|Transform|p2a: Blissey', '|-transform|p1a: Ditto|p2a: Blissey', '|upkeep', '|turn|2',
+    '|move|p1a: Ditto|Seismic Toss|p2a: Blissey', '|-damage|p2a: Blissey|80/100', '|upkeep', '|turn|3',
+  ]);
+  const shown = ditto.reader.client.p1.team.find(p => p.name === 'Ditto')!;
+  expect(!ditto.reader.ruledOut(shown).items.includes('choicescarf') && ditto.reader.stint(shown).lockable.item.join() === 'seismictoss',
+    'a Ditto that used Transform and then one copied move can still be Scarf-locked into that move');
+  console.log("a Zoroark's Tera gives it away only when the species couldn't have it, its lost item goes with it, and Transform resets a lock");
+}
+checkWhatChanges();
+
 const ruledOutCounts = new Map<string, number>();
-// Without a Zoroark on the foe's team to pose as its teammates, nothing a foe is shown not to have may be what it has.
+// Nothing a foe is shown not to have may be what it has, but for a Pokémon a Zoroark posed as: a player watching
+// can be fooled too, and that Zoroark only ever counts once caught.
 function checkRuledOut(sim: Battle, where: string) {
   for (const side of ['p1', 'p2'] as const) {
     const foe = sim[side].foe;
-    if (foe.pokemon.some(p => toID(p.set.ability) === 'illusion')) continue;
     const reader = sideReader(sim, side);
     for (const p of reader.client[foe.id as 'p1' | 'p2'].team) {
+      if (posedAs.get(sim)?.has(p.originalIdent)) continue;
       const real = foe.pokemon.find(q => q.fullname === p.originalIdent)!;
       const {items, abilities} = reader.ruledOut(p);
-      if (items.includes(toID(real.set.item))) fail(`${real.name} ruled out its own item ${real.set.item} ${where}`);
+      // A Zoroark can lose or trade its item unseen in disguise, and after that what it holds isn't what it started with.
+      const itemChangedInDisguise = toID(real.set.ability) === 'illusion' && real.item !== toID(real.set.item);
+      if (!itemChangedInDisguise && items.includes(toID(real.set.item))) fail(`${real.name} ruled out its own item ${real.set.item} ${where}`);
       if (abilities.includes(toID(real.set.ability))) fail(`${real.name} ruled out its own ability ${real.set.ability} ${where}`);
       for (const id of [...items, ...abilities]) ruledOutCounts.set(id, (ruledOutCounts.get(id) ?? 0) + 1);
     }
   }
 }
+
+// Random teams with a Random Battle Zoroark slipped into each, somewhere it can pose as a teammate.
+async function checkRuledOutWithZoroark(battles: number) {
+  const table = randbatsSets as unknown as Record<string, {level: number; sets: [number, number, string, string, string, string][]}>;
+  const rng = new PRNG(PRNG.generateSeed());
+  const zoroark = () => {
+    const species = rng.random(2) ? 'Zoroark' : 'Zoroark-Hisui';
+    const {level, sets} = table[toID(species)];
+    const [, , , moves, , item] = sets[rng.random(sets.length)];
+    return {...setOf(species, 'Illusion', item, moves.split(' ')), level};
+  };
+  const withZoroark = (team: string) => {
+    const sets = Teams.unpack(team)!;
+    if (sets.some(set => toID(set.ability) === 'illusion')) return team;
+    sets[rng.random(sets.length - 1)] = zoroark() as never;
+    return Teams.pack(sets);
+  };
+  let caught = 0;
+  for (let i = 0; i < battles; i++) {
+    const seeds = {player: PRNG.generateSeed(), ai: PRNG.generateSeed()};
+    const teams = await generateTeams(seeds);
+    const init = {playerTeam: withZoroark(teams.player), aiTeam: withZoroark(teams.ai), battleSeed: PRNG.generateSeed(), aiSeed: PRNG.generateSeed()};
+    const choiceSeed = PRNG.generateSeed();
+    const s = new BattleSession({...init, opponent: heuristicOpponent()});
+    const choices = new PRNG(choiceSeed);
+    let step = s.start();
+    while (!step.view.result) {
+      try {
+        step = s.choose(pickChoice(step.view, choices));
+      } catch (e) {
+        if (!(e instanceof ChoiceError)) throw e;
+        step = s.choose('default');
+      }
+    }
+    checkRuledOut(s.sim, `with Zoroark, teams ${JSON.stringify([init.playerTeam, init.aiTeam])}, seeds ${JSON.stringify({battle: init.battleSeed, ai: init.aiSeed, choices: choiceSeed})}`);
+    caught += [...(posedAs.get(s.sim) ?? [])].length;
+  }
+  console.log(`with a Zoroark on each team, nothing ruled out was really held in ${battles} battles (${caught} disguises)`);
+}
+await checkRuledOutWithZoroark(Math.max(20, Math.round(n / 4)));
 
 let wins = 0, forfeits = 0, rejected = 0, turns = 0, hintChecks = 0, practice = 0;
 const t0 = performance.now();
