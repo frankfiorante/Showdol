@@ -984,9 +984,9 @@ Battle.prototype.add = function (this: Battle, ...parts: Parameters<Battle['add'
 // A Zoroark's Tera tells it apart only when the species couldn't have it, its item goes with it, and Transform resets a lock.
 function checkWhatChanges() {
   const expect = (ok: boolean, what: string) => ok || fail(`what changes: ${what}`);
-  const read = (team: number, lines: string[]) => {
+  const read = (team: number, lines: string[], ownTeam = 1) => {
     const reader = new IllusionAwareReader(new ClientBattle(gens, 'p2' as never), illusionClues);
-    const start = ['|player|p1|Player||', '|player|p2|AI||', `|teamsize|p1|${team}`, '|teamsize|p2|1', '|gen|9', '|start'];
+    const start = ['|player|p1|Player||', '|player|p2|AI||', `|teamsize|p1|${team}`, `|teamsize|p2|${ownTeam}`, '|gen|9', '|start'];
     for (const line of [...start, ...lines]) {
       const {args, kwArgs} = Protocol.parseBattleLine(line);
       reader.add(args as string[], kwArgs as Record<string, unknown>);
@@ -1033,7 +1033,19 @@ function checkWhatChanges() {
   const shown = ditto.reader.client.p1.team.find(p => p.name === 'Ditto')!;
   expect(!ditto.reader.ruledOut(shown).items.includes('choicescarf') && ditto.reader.stint(shown).lockable.item.join() === 'seismictoss',
     'a Ditto that used Transform and then one copied move can still be Scarf-locked into that move');
-  console.log("a Zoroark's Tera gives it away only when the species couldn't have it, its lost item goes with it, and Transform resets a lock");
+
+  const gassed = read(1, [
+    '|switch|p1a: Darmanitan|Darmanitan-Galar, L84, M|100/100', '|switch|p2a: Blissey|Blissey, L80, F|100/100', '|turn|1',
+    '|move|p1a: Darmanitan|Icicle Crash|p2a: Blissey', '|-damage|p2a: Blissey|60/100', '|upkeep', '|turn|2',
+    '|switch|p2a: Weezing|Weezing-Galar, L86, F|100/100', '|-ability|p2a: Weezing|Neutralizing Gas',
+    '|move|p1a: Darmanitan|Flare Blitz|p2a: Weezing', '|-damage|p2a: Weezing|50/100', '|upkeep', '|turn|3',
+    '|-end|p2a: Weezing|ability: Neutralizing Gas', '|switch|p2a: Blissey|Blissey, L80, F|60/100',
+    '|move|p1a: Darmanitan|Flare Blitz|p2a: Blissey', '|-damage|p2a: Blissey|20/100', '|upkeep', '|turn|4',
+  ], 2);
+  const darmanitan = gassed.named('Darmanitan-Galar');
+  expect(!gassed.reader.ruledOut(darmanitan).abilities.includes('gorillatactics') && gassed.reader.stint(darmanitan).lockable.ability.join() === 'flareblitz',
+    'Gorilla Tactics, which starts unlocked once Neutralizing Gas lifts, is still possible after another move follows');
+  console.log("a Zoroark's Tera gives it away only when the species couldn't have it, its lost item goes with it, and Transform and Neutralizing Gas reset a lock");
 }
 checkWhatChanges();
 

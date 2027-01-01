@@ -108,6 +108,8 @@ export class IllusionAwareReader {
     const pp = new Map(actives.map(p => [p, new Map(p.moveSlots.map(s => [s.id, used(s.ppUsed)]))]));
     const items = new Map(actives.map(p => [p, [p.item, p.lastItem]]));
     const locks = new Map(actives.map(p => [p, locksWork(this.client, p)]));
+    // Gorilla Tactics starts unlocked when Neutralizing Gas lifts; a Choice lock outlasts Magic Room and Embargo.
+    for (const [p, works] of locks) if (!works.ability) this.lockable.get(p)?.ability.splice(0);
     this.watch.before(args);
     this.read(args, kwArgs);
     this.watch.after(args, kwArgs);
