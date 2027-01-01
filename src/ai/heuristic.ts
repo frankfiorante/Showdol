@@ -3,7 +3,7 @@
 import type {Battle, Move, Pokemon, PRNG, Side} from '@pkmn/sim';
 import type {BotRequest} from '@/engine/random-bot';
 import type {Opponent} from '@/engine/opponent';
-import {estimate, type DamageEstimate} from './calc';
+import {estimate, NONE, type DamageEstimate, type EstimateOptions} from './calc';
 import {Sight, type SeenFoe} from './sight';
 
 export interface AIWeights {
@@ -130,14 +130,14 @@ class Evaluator {
     return p.hp / p.maxhp;
   }
 
-  private best(attacker: Pokemon, defender: Pokemon, opts: {attackerTera?: boolean; defenderTera?: boolean} = {}) {
-    let best: DamageEstimate & {priority: number} = {exp: 0, pKO: 0, priority: 0};
+  private best(attacker: Pokemon, defender: Pokemon, opts: EstimateOptions = {}) {
+    let best: DamageEstimate & {priority: number; id: string} = {exp: 0, pKO: 0, priority: 0, id: ''};
     // An active Pokémon's flags are current (Disable, Choice lock, Taunt...); a benched one's are stale.
     const usable = attacker.moveSlots.filter(s => s.pp > 0 && !(attacker.isActive && s.disabled)).map(s => s.id);
     for (const id of usable.length ? usable : ['struggle']) {
       const e = estimate(this.battle, attacker, defender, id, opts);
       const score = e.exp + e.pKO;
-      if (score > best.exp + best.pKO) best = {...e, priority: this.battle.dex.moves.get(id).priority};
+      if (score > best.exp + best.pKO) best = {...e, priority: this.battle.dex.moves.get(id).priority, id};
     }
     return best;
   }
@@ -147,17 +147,30 @@ class Evaluator {
     return a.getActionSpeed() > b.getActionSpeed();
   }
 
-  /** How good it is for `mon` to face the foe's active Pokémon (higher is better). */
-  private matchup(mon: Pokemon, entering: boolean) {
+  /** How good it is for `mon` to face the foe's active Pokémon at `hp` (higher is better). */
+  private matchup(mon: Pokemon, entering: boolean, hp = mon.hp) {
     if (!this.target) return 0;
     const offense = this.best(mon, this.target);
-    const threat = this.best(this.target, mon);
+    const threat = this.best(this.target, mon, {defenderHP: hp});
     let score = offense.exp * 100 + offense.pKO * this.w.ko;
     let incoming = threat.exp * 100;
     if (threat.pKO > 0.5 && (threat.priority > 0 || !this.faster(mon, this.target))) incoming += 50;
     if (entering) incoming += this.hazardDamage(mon) * 100;
     score -= incoming * this.w.defense;
     return score;
+  }
+
+  /**
+   * How good it is to switch `mon` in by choice: it takes the hazards and `foeMove`, the foe's pick against
+   * the Pokémon it expects to face, before it can act, and faces the foe from whatever HP it has left.
+   */
+  private switchIn(mon: Pokemon, foeMove: string) {
+    const hazards = this.hazardDamage(mon);
+    const hpOnEntry = mon.hp - hazards * mon.maxhp;
+    const hit = hpOnEntry > 0 && foeMove ? estimate(this.battle, this.target!, mon, foeMove, {defenderHP: hpOnEntry}) : NONE;
+    const hpLeft = hpOnEntry * (1 - hit.exp);
+    const after = hpLeft > 0 ? this.matchup(mon, false, hpLeft) : 0;
+    return (1 - hit.pKO) * after - (hazards + hit.exp) * 100 * this.w.defense;
   }
 
   /** Fraction of max HP lost to entry hazards on switch-in. */
@@ -244,12 +257,14 @@ class Evaluator {
       const pressured = struggling || outpaced || threat.pKO > 0.4 || threat.exp > 0.55 + ours.exp / 2 || ours.exp < 0.15;
       const current = this.matchup(this.self, false);
       // A foe that can't act this turn can't punish a switch.
-      const cost = (this.foeCantAct() ? 0 : this.w.switchCost + (pressured ? 0 : this.w.comfortableSwitchCost)) +
+      const foeIdle = this.foeCantAct();
+      const cost = (foeIdle ? 0 : this.w.switchCost + (pressured ? 0 : this.w.comfortableSwitchCost)) +
         (this.self.activeTurns === 0 ? this.w.switchChurn : 0);
       req.side.pokemon.forEach((p, i) => {
         if (p.active || fainted(p.condition)) return;
         const mon = this.me.pokemon[i];
-        let gain = (this.matchup(mon, true) - current) * this.w.switchGain;
+        const value = foeIdle ? this.matchup(mon, true) : this.switchIn(mon, threat.id);
+        let gain = (value - current) * this.w.switchGain;
         if (outpaced) gain += Math.max(0, this.best(mon, this.target!).exp - ours.exp) * this.w.setupThreat;
         options.push({choice: `switch ${i + 1}`, score: gain - cost});
       });
