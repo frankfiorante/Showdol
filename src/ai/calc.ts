@@ -27,6 +27,8 @@ export interface EstimateOptions {
   defenderTera?: boolean;
   /** Judge the defender at this HP instead of its current HP. */
   defenderHP?: number;
+  /** The defender is switching in, so a Stakeout attacker hits it twice as hard. */
+  defenderEntering?: boolean;
 }
 
 export const NONE: DamageEstimate = {exp: 0, pKO: 0};
@@ -86,9 +88,11 @@ export function estimate(
   const hp = opts.defenderHP ?? defender.hp;
   if (move.category === 'Status' || hp <= 0) return NONE;
   try {
+    const calcAttacker = toCalc(attacker, opts.attackerTera);
+    if (opts.defenderEntering && calcAttacker.hasAbility('Stakeout')) calcAttacker.abilityOn = true;
     const result = calculate(
       gen,
-      toCalc(attacker, opts.attackerTera),
+      calcAttacker,
       toCalc(defender, opts.defenderTera, hp),
       new CalcMove(gen, move.name, {isStellarFirstUse: true} as never),
       fieldFor(battle, attacker.side, defender.side),

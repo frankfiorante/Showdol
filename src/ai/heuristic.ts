@@ -23,6 +23,10 @@ export interface AIWeights {
   comfortableSwitchCost: number;
   /** Weight of incoming damage when judging a matchup. */
   defense: number;
+  /** Cost of a Pokémon fainting, on top of the HP it had left. */
+  faint: number;
+  /** Below this fraction of max HP, a Pokémon's faint cost shrinks with its HP: it can barely act again. */
+  lowHP: number;
   /** Percent chance of choosing the runner-up when it's close. */
   randomPct: number;
   /** The runner-up must score at least this fraction of the best. */
@@ -44,6 +48,8 @@ export const DEFAULT_WEIGHTS: AIWeights = {
   switchGain: 0.8,
   comfortableSwitchCost: 30,
   defense: 1,
+  faint: 100,
+  lowHP: 0.45,
   randomPct: 10,
   randomMargin: 0.8,
   setup: 80,
@@ -173,10 +179,32 @@ class Evaluator {
   private switchIn(mon: Pokemon, foeMove: string) {
     const hazards = this.hazardDamage(mon);
     const hpOnEntry = mon.hp - hazards * mon.maxhp;
-    const hit = hpOnEntry > 0 && foeMove ? estimate(this.battle, this.target!, mon, foeMove, {defenderHP: hpOnEntry}) : NONE;
+    const hit = hpOnEntry > 0 && foeMove ? estimate(this.battle, this.target!, mon, foeMove, {defenderHP: hpOnEntry, defenderEntering: true}) : NONE;
     const hpLeft = hpOnEntry * (1 - hit.exp);
     const after = hpLeft > 0 ? this.matchup(mon, false, hpLeft) : 0;
-    return (1 - hit.pKO) * after - (hazards + hit.exp) * 100 * this.w.defense;
+    const faints = hpOnEntry > 0 ? hit.pKO : 1;
+    const lost = (hazards + hit.exp) * 100 + faints * this.faintCost(mon, mon.hp);
+    return (1 - faints) * after - lost * this.w.defense;
+  }
+
+  /**
+   * How good it is to keep the active Pokémon in, valuing only the HP it really has left: a nearly fainted one
+   * has little to save, so it isn't worth a teammate taking a hit for.
+   */
+  private stayingIn(threat: DamageEstimate & {priority: number}) {
+    const self = this.self;
+    const target = this.target!;
+    const offense = this.best(self, target);
+    const first = offense.priority > threat.priority || (offense.priority === threat.priority && this.faster(self, target));
+    let incoming = threat.exp * this.hpFrac(self) * 100 + threat.pKO * this.faintCost(self, self.hp);
+    if (threat.pKO > 0.5 && !first) incoming += 50;
+    // A foe knocked out first never lands its hit.
+    if (first) incoming *= 1 - offense.pKO;
+    return offense.exp * 100 + offense.pKO * this.w.ko - incoming * this.w.defense;
+  }
+
+  private faintCost(mon: Pokemon, hp: number) {
+    return this.w.faint * Math.min(1, hp / mon.maxhp / this.w.lowHP);
   }
 
   /** Fraction of max HP lost to entry hazards on switch-in. */
@@ -269,7 +297,7 @@ class Evaluator {
       // Staying in with nothing useful to do hands a foe that can set up a free boost.
       const outpaced = Math.max(-Infinity, ...plain.map(p => p.score)) < IDLE_SCORE && this.canSetUp(this.target);
       const pressured = struggling || outpaced || threat.pKO > 0.4 || threat.exp > 0.55 + ours.exp / 2 || ours.exp < 0.15;
-      const current = this.matchup(this.self, false);
+      const current = this.stayingIn(threat);
       // A foe that can't act this turn can't punish a switch.
       const foeIdle = this.foeCantAct();
       const cost = (foeIdle ? 0 : this.w.switchCost + (pressured ? 0 : this.w.comfortableSwitchCost)) +
