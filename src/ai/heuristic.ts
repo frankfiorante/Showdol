@@ -67,6 +67,8 @@ interface Option {
 const HAZARDS: Record<string, number> = {stealthrock: 1, spikes: 3, toxicspikes: 2, stickyweb: 1};
 const REMOVAL = new Set(['defog', 'rapidspin', 'mortalspin', 'tidyup', 'courtchange']);
 const PIVOTS = new Set(['uturn', 'voltswitch', 'flipturn', 'partingshot', 'teleport', 'chillyreception', 'shedtail']);
+/** Moves that wipe the user's boosts or force it out, undoing a setup turn. */
+const UNDOES_BOOSTS = new Set(['haze', 'clearsmog', 'roar', 'whirlwind', 'dragontail', 'circlethrow', 'spectralthief']);
 const SCREENS = new Set(['reflect', 'lightscreen', 'auroraveil']);
 const SELF_DESTRUCT = new Set(['explosion', 'selfdestruct', 'mistyexplosion', 'finalgambit', 'memento', 'healingwish', 'lunardance']);
 /** Status moves of the type are absorbed too, so Will-O-Wisp fails into Flash Fire. */
@@ -454,7 +456,9 @@ class Evaluator {
       const already = Math.max(...Object.entries(boosts).map(([k, v]) => ((v ?? 0) > 0 ? self.boosts[k as 'atk'] : -6)));
       if (already >= 6) return -30;
       const safe = threat.exp < 0.4 ? 1 : threat.exp < 0.7 ? 0.45 : 0.15;
-      return this.w.setup * safe * doomed - already * 12;
+      const undone = target.moveSlots.some(s => s.pp > 0 && !s.disabled && UNDOES_BOOSTS.has(s.id)) ? 0.25 : 1;
+      const ignored = target.hasAbility('unaware') && !boosts.spe && !self.hasAbility(['moldbreaker', 'teravolt', 'turboblaze']) ? 0.2 : 1;
+      return this.w.setup * safe * doomed * undone * ignored - already * 12;
     }
 
     if (move.id === 'substitute') return self.volatiles.substitute || hp <= 0.5 ? -20 : threat.exp < 0.25 ? 30 : 5;
