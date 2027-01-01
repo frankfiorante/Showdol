@@ -89,7 +89,7 @@ export function heuristicOpponent(w: AIWeights = DEFAULT_WEIGHTS): Opponent {
         let sight = sights.get(me);
         if (!sight) sights.set(me, (sight = new Sight(me)));
         sight.catchUp();
-        const ai = new Evaluator(battle, me, sight.foeActive(), w);
+        const ai = new Evaluator(battle, me, sight.foeActive(), w, sight.ownSleepAttempts());
         const options = req.forceSwitch ? ai.forcedSwitchOptions(req) : ai.turnOptions(req);
         return pick(options, rng, w) ?? 'default';
       } finally {
@@ -119,7 +119,13 @@ class Evaluator {
   readonly target: Pokemon | null;
   private readonly sleepAttempts: number;
 
-  constructor(readonly battle: Battle, readonly me: Side, seen: SeenFoe | null, readonly w: AIWeights) {
+  constructor(
+    readonly battle: Battle,
+    readonly me: Side,
+    seen: SeenFoe | null,
+    readonly w: AIWeights,
+    private readonly ownSleepAttempts = 0,
+  ) {
     this.foe = me.foe;
     this.self = me.active[0];
     this.target = seen?.mon ?? null;
@@ -199,18 +205,18 @@ class Evaluator {
     const foe = this.target!;
     if (foe.volatiles.mustrecharge) return true;
     if (foe.status !== 'slp' || foe.moveSlots.some(s => this.battle.dex.moves.get(s.id).sleepUsable)) return false;
-    return this.stillAsleepChance() > 0.5;
+    return this.stillAsleepChance(foe, this.sleepAttempts) > 0.5;
   }
 
   // Sleep lasts 1-3 attempts to move, or 2 after Rest, and Early Bird counts each attempt twice. How long it
-  // rolled is hidden; only the attempts it has slept through so far show.
-  private stillAsleepChance() {
-    const foe = this.target!;
-    const step = foe.hasAbility('earlybird') ? 2 : 1;
-    const rested = foe.statusState.source?.side === this.foe;
-    const asleepAfter = (attempts: number) => (rested ? [3] : [2, 3, 4]).filter(t => t - step * attempts > 0);
-    const sofar = asleepAfter(this.sleepAttempts).length;
-    return sofar ? asleepAfter(this.sleepAttempts + 1).length / sofar : 0;
+  // rolled is hidden, even from its own side; only the attempts it has slept through so far show.
+  private stillAsleepChance(mon: Pokemon, attempts: number) {
+    if (mon.status !== 'slp') return 0;
+    const step = mon.hasAbility('earlybird') ? 2 : 1;
+    const rested = mon.statusState.source?.side === mon.side;
+    const asleepAfter = (n: number) => (rested ? [3] : [2, 3, 4]).filter(t => t - step * n > 0);
+    const sofar = asleepAfter(attempts).length;
+    return sofar ? asleepAfter(attempts + 1).length / sofar : 0;
   }
 
   forcedSwitchOptions(req: BotRequest): Option[] {
@@ -232,7 +238,15 @@ class Evaluator {
 
     const usable = active.moves.map((m, i) => ({m, i})).filter(({m}) => !m.disabled);
     const plain = usable.map(({m}) => this.scoreMove(m.id, false, threat));
-    usable.forEach(({i}, k) => options.push({choice: `move ${i + 1}`, score: plain[k].score}));
+    const asleep = this.stillAsleepChance(this.self, this.ownSleepAttempts);
+    const talkable = plain.filter((_, k) => this.callableBySleepTalk(usable[k].m.id));
+    const talked = talkable.length ? talkable.reduce((sum, p) => sum + Math.max(0, p.score), 0) / talkable.length : -50;
+    const whileAsleep = (id: string, score: number) => {
+      if (id === 'sleeptalk') return this.self.status === 'slp' ? asleep * talked : -50;
+      if (this.battle.dex.moves.get(id).sleepUsable) return this.self.status === 'slp' ? score * asleep : -50;
+      return score > 0 ? score * (1 - asleep) : score;
+    };
+    usable.forEach(({m, i}, k) => options.push({choice: `move ${i + 1}`, score: whileAsleep(m.id, plain[k].score)}));
     if (active.canTerastallize) {
       // One rule (docs/plan.md): Tera only when it flips a knockout either way,
       // judged against our best move without it, not just the same move.
@@ -241,7 +255,7 @@ class Evaluator {
       usable.forEach(({m, i}) => {
         const tera = this.scoreMove(m.id, true, threatIfTera);
         const flipsOurs = tera.pKO >= 0.5 && bestPlainKO < 0.5;
-        if (flipsOurs || flipsTheirs) options.push({choice: `move ${i + 1} terastallize`, score: tera.score + 5});
+        if (flipsOurs || flipsTheirs) options.push({choice: `move ${i + 1} terastallize`, score: whileAsleep(m.id, tera.score) + 5});
       });
     }
 
@@ -304,6 +318,28 @@ class Evaluator {
       return {score, pKO: e.pKO};
     }
     return {score: this.scoreStatus(id, threat, likelyKOd), pKO: 0};
+  }
+
+  private callableBySleepTalk(id: string) {
+    const move = this.battle.dex.moves.get(id);
+    return !move.flags.nosleeptalk && !move.flags.charge && !move.sleepUsable;
+  }
+
+  /** Heals fully and cures its status, then sleeps through two turns of free hits. */
+  private scoreRest(threat: DamageEstimate, doomed: number) {
+    const self = this.self;
+    const grounded = self.isGrounded();
+    const terrain = this.battle.field.terrain;
+    if (self.status === 'slp' || self.hp === self.maxhp || self.hasAbility(['insomnia', 'vitalspirit', 'comatose', 'sweetveil']) ||
+        (grounded && (terrain === 'electricterrain' || terrain === 'mistyterrain'))) return -50;
+    const gain = 1 - this.hpFrac(self) + (self.status ? 0.25 : 0);
+    if (gain < 0.25) return -10;
+    const turnsAsleep = self.hasItem(['chestoberry', 'lumberry']) ? 0 : self.hasAbility('earlybird') ? 1 : 2;
+    const talks = self.moveSlots.some(s => s.pp > 0 && this.battle.dex.moves.get(s.id).sleepUsable);
+    const hitWhileAsleep = this.best(this.target!, self, {defenderHP: self.maxhp}).exp;
+    const lost = turnsAsleep * hitWhileAsleep * (talks ? 0.5 : 1);
+    const score = (gain - lost) * this.w.recovery - turnsAsleep * (talks ? 5 : 15) - (threat.exp * this.hpFrac(self) > gain ? 40 : 0);
+    return score > 0 ? score * doomed : score;
   }
 
   private contactRecoilFrac(move: Move) {
@@ -377,7 +413,8 @@ class Evaluator {
     if (move.id === 'swallow' && !self.volatiles.stockpile) return -50;
     if (move.id === 'wish') return this.me.slotConditions[self.position].wish ? -30 : hp < 0.6 ? 35 : 10;
 
-    if (move.heal || move.flags.heal || ['rest', 'strengthsap', 'synthesis', 'morningsun', 'moonlight', 'shoreup'].includes(move.id)) {
+    if (move.id === 'rest') return this.scoreRest(threat, doomed);
+    if (move.heal || move.flags.heal || ['strengthsap', 'synthesis', 'morningsun', 'moonlight', 'shoreup'].includes(move.id)) {
       if (hp > 0.75) return -10;
       const missing = 1 - hp;
       const score = missing * this.w.recovery - (threat.exp * hp > missing ? 40 : 0);
@@ -406,7 +443,6 @@ class Evaluator {
       const statused = this.me.pokemon.filter(p => p.hp && p.status).length;
       return statused ? (20 + 15 * statused) * doomed : -50;
     }
-    if (move.id === 'sleeptalk') return self.status === 'slp' ? 10 : -50;
     if (move.id === 'leechseed' && (target.volatiles.leechseed || target.hasType('Grass'))) return -50;
     if (move.id === 'taunt' && target.volatiles.taunt) return -50;
     if (move.id === 'encore') {

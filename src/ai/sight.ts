@@ -29,6 +29,11 @@ export class Sight {
     }
   }
 
+  /** Turns this side's active Pokémon has tried to move while asleep, as its log shows them. */
+  ownSleepAttempts(): number {
+    return this.client[this.side.id as 'p1' | 'p2'].active[0]?.statusState.sleepTurns ?? 0;
+  }
+
   /** The foe's active Pokémon as this side can judge it, or null if there isn't one. */
   foeActive(): SeenFoe | null {
     const real = this.side.foe.active[0];
