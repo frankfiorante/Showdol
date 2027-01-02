@@ -198,6 +198,29 @@ function checkDisguises() {
 }
 checkDisguises();
 
+// Transform copies the ability the target has at that moment; a later change to the target doesn't carry over.
+function checkCopiedAbility() {
+  const battle = (player: ReturnType<typeof setOf>, ai: string[], aiChoices: string[]) => new BattleSession({
+    playerTeam: Teams.pack([player, setOf('Blissey', 'Natural Cure', 'Leftovers', ['Soft-Boiled'])] as never),
+    aiTeam: Teams.pack(ai.map(sp => setOf(sp, sp === 'Ditto' ? 'Imposter' : 'Natural Cure', 'Leftovers', sp === 'Ditto' ? ['Transform'] : ['Soft-Boiled'])) as never),
+    battleSeed: 'sodium,33333333333333333333333333333333', aiSeed: 'sodium,44444444444444444444444444444444', opponent: scripted(aiChoices),
+  });
+  const copied = (v: BattleView) => v.foe.active?.transformed ? v.foe.active.ability ?? v.foe.active.possibleAbilities?.join('/') : 'not transformed';
+
+  let s = battle({...setOf('Ogerpon-Cornerstone', 'Sturdy', 'Cornerstone Mask', ['Ivy Cudgel', 'Synthesis']), teraType: 'Rock'}, ['Ditto'], []);
+  s.start();
+  let v = s.choose('move 2 terastallize').view;
+  if (copied(v) !== 'Sturdy') fail(`a Ditto that copied Ogerpon before it terastallized shows ${copied(v)}, not Sturdy`);
+
+  s = battle(setOf('Alakazam', 'Magic Guard', 'Leftovers', ['Skill Swap', 'Recover']), ['Chansey', 'Ditto'], ['move 1', 'switch 2']);
+  s.start();
+  s.choose('move 1');
+  v = s.choose('move 2').view;
+  if (copied(v) !== 'Natural Cure') fail(`a Ditto that copied an Alakazam after it Skill Swapped shows ${copied(v)}, not Natural Cure`);
+  passed('a transformed foe shows the ability it copied, not its target\'s current or original one');
+}
+checkCopiedAbility();
+
 // A move Pikachu can't have, shown by a Zoroark posing as it, stays in the AI's picture only while that Zoroark may be in.
 // Once it's out, nothing it showed in that stint counts for Pikachu: not its moves, and not its item.
 function checkImpossibleMoves() {

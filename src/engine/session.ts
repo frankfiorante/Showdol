@@ -70,6 +70,8 @@ export class BattleSession {
   private lastField = JSON.stringify(frameField({pseudoWeather: []}, [], []));
   /** Each `|move|` line's typing, in log order, taken when the sim logged it. */
   private readonly usedMoves: {typing: MoveTyping; withoutAbility?: MoveTyping}[] = [];
+  /** What each transformed foe copied: its target's ability then, which may have changed since (Tera, Skill Swap...). */
+  private readonly copiedAbilities = new Map<ClientPokemon, string>();
   private forfeited = false;
   /** Every choice in order, as `>p1 move 1` lines. */
   readonly inputLog: string[] = [];
@@ -205,6 +207,7 @@ export class BattleSession {
       const text = quiet ? '' : this.formatter.formatText(args as never, kwArgs as never);
       if (text) out += text;
       this.meetUnseenOwn(args);
+      if (args[0] === '-transform') this.recordCopiedAbility(args[1] as string, args[2] as string);
       this.client.add(args as never, kwArgs as never);
       if (args[0] === 'replace') this.restoreRevealedTypes(args[1] as string);
       if (args[0] === 'upkeep') this.dropFizzledFutureAttacks();
@@ -433,7 +436,8 @@ export class BattleSession {
       const transformed = !!p.volatiles.transform && !p.fainted;
       const species = transformed || !p.volatiles.transform ? p.speciesForme : p.baseSpeciesForme;
       const target = transformed ? this.transformTarget(p) : undefined;
-      const possibleAbilities = ability ? undefined : target ? [target.getAbility().name] : speciesAbilities(species);
+      const copied = target && (this.copiedAbilities.get(p) ?? target.getAbility().name);
+      const possibleAbilities = ability ? undefined : copied ? [copied] : speciesAbilities(species);
       // Type moves with the sim, but leave out an ability the player can't know yet (e.g. an
       // unrevealed -ate ability), so the move list doesn't give it away.
       const simMon = this.sim.sides[1].pokemon.find(mon => `p2: ${mon.name}` === p.originalIdent);
@@ -501,6 +505,16 @@ export class BattleSession {
     }
     const added = p.addedType;
     return added && !types.includes(added) ? [...types, added] : types;
+  }
+
+  // The client leaves the player's own abilities blank until revealed, so fall back on the set.
+  private recordCopiedAbility(user: string, target: string) {
+    const foe = this.client.getPokemon(user as never);
+    const own = this.client.getPokemon(target as never);
+    if (!foe || !own || foe.side !== this.client.p2) return;
+    const set = this.sim.sides[0].pokemon.find(mon => `p1: ${mon.name}` === own.originalIdent)?.set;
+    const ability = abilityName(own, own.ability) ?? (set && Dex.abilities.get(set.ability).name);
+    if (ability) this.copiedAbilities.set(foe, ability);
   }
 
   // Transform copies the target's stats and ability, and the player knows their own Pokémon, so these are exact.
