@@ -111,7 +111,33 @@ const INFO: Record<string, Info> = {
     desc: 'Its highest stat is boosted: 1.5× if Speed, 1.3× otherwise.'},
   flashfire: {kind: 'volatile', icon: 'sparkle', color: '#ea580c', tone: 'good', desc: 'Its Fire moves deal 1.5× damage.'},
   healblock: {kind: 'volatile', icon: 'ban', color: '#ec4899', tone: 'bad',
-    desc: 'Can’t heal: healing moves fail, and Leftovers, draining moves and the like restore nothing.'},
+    desc: 'Can’t heal for 2 turns: healing moves fail, and Leftovers, draining moves and the like restore nothing.'},
+  throatchop: {kind: 'volatile', icon: 'ban', color: '#f97316', tone: 'bad',
+    desc: 'Can’t use sound moves (Boomburst, Hyper Voice, ...) for 2 turns.'},
+  attract: {kind: 'volatile', icon: 'heart', color: '#ec4899', tone: 'bad',
+    desc: 'Infatuated: a 1 in 2 chance each turn to not move. Ends when the Pokémon it’s infatuated with leaves the field.'},
+  glaiverush: {kind: 'volatile', icon: 'target', color: '#ef4444', tone: 'bad',
+    desc: 'Takes double damage, and moves aimed at it can’t miss, until it uses its next move.'},
+  syrupbomb: {kind: 'volatile', icon: 'drop', color: '#d97706', tone: 'bad',
+    desc: 'Its Speed drops 1 stage at the end of each turn for 3 turns. Ends early if the Pokémon that caused it leaves the field.'},
+  noretreat: {kind: 'volatile', icon: 'chain', color: '#ef4444', tone: 'bad', desc: 'Can’t switch out.'},
+  slowstart: {kind: 'volatile', icon: 'clock', color: '#64748b', tone: 'bad',
+    desc: 'Its Attack and Speed are halved for its first 5 turns on the field.'},
+  imprison: {kind: 'volatile', icon: 'lock', color: '#8b5cf6', tone: 'good',
+    desc: 'Opposing Pokémon can’t use any move this Pokémon also knows.'},
+  tarshot: {kind: 'volatile', icon: 'drop', color: '#ea580c', tone: 'bad',
+    desc: 'Fire moves are one step more effective against it: neutral becomes super effective. Ends when it switches out.'},
+  smackdown: {kind: 'volatile', icon: 'gravity', color: '#a16207', tone: 'bad',
+    desc: 'Grounded: Ground moves hit it even if it’s a Flying type or has Levitate. Ends when it switches out.'},
+  uproar: {kind: 'volatile', icon: 'sound', color: '#f59e0b',
+    desc: 'Locked into Uproar for 3 turns. While it lasts, no Pokémon can fall asleep.'},
+  stockpile: {kind: 'volatile', icon: 'shield', color: '#84cc16', tone: 'good', maxLayers: 3,
+    desc: 'Defense and Sp. Def are raised 1 stage per layer. Spit Up and Swallow use up the layers and their boosts.'},
+  powertrick: {kind: 'volatile', icon: 'swap', color: '#f97316', desc: 'Its Attack and Defense are swapped.'},
+  mimic: {kind: 'volatile', icon: 'repeat', color: '#6366f1', tone: 'good',
+    desc: 'Copied a move from its target, replacing Mimic until it switches out.'},
+  dragoncheer: {kind: 'volatile', icon: 'sparkle', color: '#7c3aed', tone: 'good',
+    desc: 'More likely to land critical hits, and even more so if it’s a Dragon type.'},
   charge: {kind: 'volatile', icon: 'bolt', color: '#eab308', tone: 'good', desc: 'Its next Electric move deals double damage.'},
   magnetrise: {kind: 'volatile', icon: 'float', color: '#60a1b8', tone: 'good', desc: 'Immune to Ground moves for 5 turns.'},
   aquaring: {kind: 'volatile', icon: 'heal', color: '#3b82f6', tone: 'good', desc: 'Heals 1/16 of its max HP each turn.'},
@@ -207,7 +233,8 @@ export function ConditionBadge({c, kind, owner, compact}: {
 type IconName =
   | 'sun' | 'rain' | 'sand' | 'snow' | 'wind' | 'bolt' | 'leaf' | 'eye' | 'mist' | 'room' | 'box' | 'swap'
   | 'gravity' | 'lock' | 'rock' | 'spikes' | 'toxicspikes' | 'web' | 'shield' | 'sparkle' | 'clock' | 'seed'
-  | 'swirl' | 'doll' | 'ban' | 'repeat' | 'sleep' | 'drop' | 'chain' | 'float' | 'heal' | 'dot';
+  | 'swirl' | 'doll' | 'ban' | 'repeat' | 'sleep' | 'drop' | 'chain' | 'float' | 'heal' | 'heart' | 'target'
+  | 'sound' | 'dot';
 
 const ICONS: Record<IconName, ReactNode> = {
   sun: <><circle cx="8" cy="8" r="3" fill="currentColor" /><path d="M8 1v1.8M8 13.2V15M1 8h1.8M13.2 8H15M3.05 3.05l1.27 1.27M11.68 11.68l1.27 1.27M3.05 12.95l1.27-1.27M11.68 4.32l1.27-1.27" /></>,
@@ -241,6 +268,9 @@ const ICONS: Record<IconName, ReactNode> = {
   chain: <path d="M6.5 9.5l3-3M5.5 7.5L4 9a2.5 2.5 0 0 0 3.5 3.5L9 11M10.5 8.5L12 7a2.5 2.5 0 0 0-3.5-3.5L7 5" />,
   float: <path d="M8 12V2.5M4.5 6L8 2.5 11.5 6M4 14.5h8" />,
   heal: <><circle cx="8" cy="8" r="6.5" fill="currentColor" fillOpacity=".2" /><path d="M8 4.5v7M4.5 8h7" /></>,
+  heart: <path d="M8 13.5S2 9.8 2 5.8A3 3 0 0 1 8 4.5a3 3 0 0 1 6 1.3c0 4-6 7.7-6 7.7z" fill="currentColor" fillOpacity=".3" />,
+  target: <><circle cx="8" cy="8" r="5.5" /><circle cx="8" cy="8" r="1.5" fill="currentColor" /><path d="M8 1v3M8 12v3M1 8h3M12 8h3" /></>,
+  sound: <><path d="M2 6h2.5L8 3v10L4.5 10H2z" fill="currentColor" fillOpacity=".3" /><path d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.5 3.5a6.5 6.5 0 0 1 0 9" /></>,
   dot: <circle cx="8" cy="8" r="3" fill="currentColor" />,
 };
 

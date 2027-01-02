@@ -123,7 +123,7 @@ export interface ConditionView {
   /** Showdown id: 'raindance' → 'rain' for weather, 'stealthrock', 'trickroom', 'leechseed', ... */
   id: string;
   name: string;
-  /** Spikes and Toxic Spikes layers. */
+  /** Spikes, Toxic Spikes and Stockpile layers. */
   layers?: number;
   // Turns left counting this one. Min and max differ when an unseen item (Light Clay, Damp Rock, ...) could
   // extend it. Absent when it lasts until removed.

@@ -808,6 +808,8 @@ const SHOWN_VOLATILES = new Set([
   'confusion', 'substitute', 'leechseed', 'taunt', 'encore', 'torment', 'yawn', 'perishsong',
   'curse', 'saltcure', 'focusenergy', 'protosynthesis', 'quarkdrive', 'flashfire', 'disable',
   'magnetrise', 'aquaring', 'ingrain', 'destinybond', 'partiallytrapped', 'trapped', 'charge', 'healblock',
+  'throatchop', 'attract', 'glaiverush', 'syrupbomb', 'noretreat', 'slowstart', 'imprison', 'tarshot', 'smackdown',
+  'uproar', 'stockpile', 'powertrick', 'mimic', 'dragoncheer',
 ]);
 
 /** The client keys a binding move's trap by the move (magmastorm, infestation...), not "partiallytrapped". */
@@ -818,12 +820,24 @@ function volatiles(p: ClientPokemon): ConditionView[] {
     // An ability's effect is keyed "ability:flashfire".
     const id = BINDING.has(key) ? 'partiallytrapped' : key.replace(/^ability:/, '');
     if (!SHOWN_VOLATILES.has(id)) return [];
+    if (id === 'trapped' && p.volatiles.noretreat) return [];
     // Perish Song's count is the only volatile duration the client tracks.
     const d = id === 'perishsong' ? p.volatiles.perishsong.duration : undefined;
     const count = typeof d === 'number' ? d : undefined;
-    const name = BINDING.has(key) ? Dex.moves.get(key).name : Dex.conditions.get(id).name || id;
-    return [{id, name, turns: count ? {min: count, max: count} : undefined}];
+    const name = BINDING.has(key) ? Dex.moves.get(key).name : effectName(id);
+    const layers = id === 'stockpile' ? p.volatiles.stockpile.level : undefined;
+    return [{id, name, layers, turns: count ? {min: count, max: count} : undefined}];
   });
+}
+
+/** Effects with no condition of their own (Slow Start, Mimic) come back from Dex.conditions named by their id. */
+function effectName(id: string) {
+  if (id === 'trapped') return 'Trapped';
+  for (const table of [Dex.conditions, Dex.moves, Dex.abilities]) {
+    const effect = table.get(id);
+    if (effect.exists && effect.name !== id) return effect.name;
+  }
+  return id;
 }
 
 interface Timed {minDuration: number; maxDuration: number}
