@@ -8,6 +8,8 @@ const dir = join(import.meta.dirname, '..', 'public', 'puzzles');
 const DATE_FILE = /^(\d{4}-\d{2}-\d{2})\.json$/;
 // Cloudflare's bulk read takes at most 100 keys per request.
 const GET_BATCH = 100;
+// The Worker serves a day once it begins in UTC+14; the extra hour keeps a replacement from racing that.
+const HIDDEN_AFTER = new Date(Date.now() + 15 * 3_600_000).toISOString().slice(0, 10);
 
 function wrangler(...args: string[]) {
   return execFileSync('npx', ['--yes', 'wrangler@4.168.0', 'kv', ...args, '--binding', 'PUZZLES', '--remote'], {
@@ -43,12 +45,37 @@ function withTemp<T>(fn: (tmp: string) => T): T {
   }
 }
 
+function remoteValues(keys: string[]) {
+  const values: Record<string, string> = {};
+  withTemp(tmp => {
+    for (let i = 0; i < keys.length; i += GET_BATCH) {
+      const batch = keys.slice(i, i + GET_BATCH);
+      const file = join(tmp, 'keys.json');
+      writeFileSync(file, JSON.stringify(batch));
+      const got = json<Record<string, string | {value: string} | null>>(wrangler('bulk', 'get', file), '{');
+      for (const key of batch) {
+        const entry = got[key];
+        const value = typeof entry === 'string' ? entry : entry?.value;
+        if (value == null) throw new Error(`KV listed ${key} but returned no value`);
+        values[key] = value;
+      }
+    }
+  });
+  return values;
+}
+
+const readLocal = (date: string) => readFileSync(join(dir, `${date}.json`), 'utf8');
+
 const command = process.argv[2];
 if (command === 'upload') {
   const remote = remoteKeys();
-  const todo = localDates().filter(d => !remote.has(d));
+  const local = localDates();
+  const hidden = process.argv.includes('--replace') ? local.filter(d => remote.has(d) && d > HIDDEN_AFTER) : [];
+  const stored = remoteValues(hidden);
+  const replaced = hidden.filter(d => stored[d] !== readLocal(d));
+  const todo = [...local.filter(d => !remote.has(d)), ...replaced].sort();
   const entries = todo.map(date => {
-    const value = readFileSync(join(dir, `${date}.json`), 'utf8');
+    const value = readLocal(date);
     const parsed = JSON.parse(value) as PuzzleFile;
     if (parsed.date !== date || !parsed.player || !parsed.ai) throw new Error(`${date}.json doesn't look like that day's puzzle`);
     return {key: date, value};
@@ -61,26 +88,14 @@ if (command === 'upload') {
     });
   }
   console.log(`uploaded ${entries.length} day(s)${entries.length ? ` (${todo[0]} to ${todo.at(-1)})` : ''}; ${remote.size} were already in KV`);
+  if (hidden.length) console.log(`replaced ${replaced.length} that had changed, all after ${HIDDEN_AFTER}; days through then are visible somewhere and were left alone`);
 } else if (command === 'pull') {
   const local = new Set(localDates());
   const todo = [...remoteKeys()].filter(k => DATE_FILE.test(`${k}.json`) && !local.has(k)).sort();
   mkdirSync(dir, {recursive: true});
-  withTemp(tmp => {
-    for (let i = 0; i < todo.length; i += GET_BATCH) {
-      const keys = todo.slice(i, i + GET_BATCH);
-      const file = join(tmp, 'keys.json');
-      writeFileSync(file, JSON.stringify(keys));
-      const got = json<Record<string, string | {value: string} | null>>(wrangler('bulk', 'get', file), '{');
-      for (const key of keys) {
-        const entry = got[key];
-        const value = typeof entry === 'string' ? entry : entry?.value;
-        if (value == null) throw new Error(`KV listed ${key} but returned no value`);
-        writeFileSync(join(dir, `${key}.json`), value);
-      }
-    }
-  });
+  for (const [key, value] of Object.entries(remoteValues(todo))) writeFileSync(join(dir, `${key}.json`), value);
   console.log(`downloaded ${todo.length} day(s); ${local.size} were already in public/puzzles/`);
 } else {
-  console.error('Usage: tsx scripts/puzzles-kv.ts upload|pull');
+  console.error('Usage: tsx scripts/puzzles-kv.ts upload [--replace] | pull');
   process.exit(1);
 }

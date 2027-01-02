@@ -1,6 +1,7 @@
 import {Battle, Dex, PRNG, Teams, extractChannelMessages, toID, type PRNGSeed, type Pokemon as SimPokemon} from '@pkmn/sim';
 import {Battle as ClientBattle, type Pokemon as ClientPokemon} from '@pkmn/client';
-import {gens} from './gens';
+import {clientSets, gens} from '@/engine/gens';
+import {IllusionAwareReader} from './illusion';
 import {possibleAbilities as speciesAbilities, speedRange} from './hints';
 import {Protocol} from '@pkmn/protocol';
 import {LogFormatter} from '@pkmn/view';
@@ -14,9 +15,11 @@ import {
 } from './modifiers';
 import {decisionSeed, type Opponent} from './opponent';
 import {heuristicOpponent} from '@/ai/heuristic';
+import {illusionClues} from '@/ai/sets';
+import {asOne} from '@/ai/sight';
 import type {
-  BattleResult, BattleView, ConditionView, Frame, FrameMon, MoveOption, PokemonView, Prompt, SideView, SpeedEstimate,
-  SwitchOption, TurnEvent, TurnEventKind,
+  BattleResult, BattleView, ConditionView, Frame, FrameMon, MoveOption, PokemonView, Prompt, SeenByFoe, SideView,
+  SpeedEstimate, SwitchOption, TurnEvent, TurnEventKind,
 } from './view';
 import {frameField} from './view';
 
@@ -54,6 +57,9 @@ const AI = 'AI';
 export class BattleSession {
   readonly sim: Battle;
   private readonly client: ClientBattle;
+  /** The AI's channel of the log, as its Sight reads it: what the AI knows of the player's team. */
+  private readonly foeClient: ClientBattle;
+  private readonly foeReader: IllusionAwareReader;
   private readonly formatter: LogFormatter;
   private readonly opponent: Opponent;
   private readonly aiSeed: string;
@@ -75,6 +81,8 @@ export class BattleSession {
     this.aiSeed = init.aiSeed;
     this.sim = new Battle({formatid: FORMAT as never, seed: init.battleSeed as PRNGSeed});
     this.client = new ClientBattle(gens, 'p1' as never, this.playerSets as never);
+    this.foeClient = new ClientBattle(gens, 'p2' as never, clientSets('p2', Teams.unpack(init.aiTeam)!) as never);
+    this.foeReader = new IllusionAwareReader(this.foeClient, illusionClues);
     this.formatter = new LogFormatter('p1', this.client);
     this.recordUsedMoves();
     this.sim.setPlayer('p1', {name: PLAYER, team: init.playerTeam});
@@ -176,11 +184,16 @@ export class BattleSession {
     return {view: this.view(), log, events};
   }
 
-  /** Feeds new sim output (player's channel only) to the client and formatter. */
+  /** Feeds new sim output to the client and formatter (player's channel) and the foe's client (AI's channel). */
   private feedClient(): {log: string[]; events: TurnEvent[]} {
     const fresh = this.sim.log.slice(this.cursor);
     this.cursor = this.sim.log.length;
-    const lines = extractChannelMessages(fresh.join('\n'), [1])[1];
+    const channels = extractChannelMessages(fresh.join('\n'), [1, 2]);
+    for (const line of channels[2]) {
+      const {args, kwArgs} = Protocol.parseBattleLine(line);
+      this.foeReader.add(args as string[], kwArgs as Record<string, unknown>);
+    }
+    const lines = channels[1];
     let out = '';
     const events: TurnEvent[] = [];
     let move: TurnEvent | null = null;
@@ -190,6 +203,7 @@ export class BattleSession {
       // Showdown leaves [silent] lines out of the log; the formatter doesn't, and some give away an Illusion.
       const text = 'silent' in kwArgs ? '' : this.formatter.formatText(args as never, kwArgs as never);
       if (text) out += text;
+      this.meetUnseenOwn(args);
       this.client.add(args as never, kwArgs as never);
       if (args[0] === 'replace') this.restoreRevealedTypes(args[1] as string);
       if (args[0] === 'upkeep') this.dropFizzledFutureAttacks();
@@ -244,6 +258,15 @@ export class BattleSession {
     return kind ? {kind, side: sideOf(ident)} : null;
   }
 
+  // A Zoroark that fainted in disguise was never seen as itself, so Revival Blessing names one the client hasn't met.
+  private meetUnseenOwn(args: readonly unknown[]) {
+    for (const arg of args) {
+      if (typeof arg !== 'string' || !arg.startsWith('p1: ') || this.client.p1.team.some(c => c.originalIdent === arg)) continue;
+      const real = this.sim.sides[0].pokemon.find(p => `p1: ${p.name}` === arg);
+      if (real) this.client.p1.addPokemon(Protocol.parseDetails(real.name, arg as never, real.details as never));
+    }
+  }
+
   private hpRose(ident: string) {
     const before = (JSON.parse(this.lastFrame || 'null') as Frame | null)?.[sideOf(ident) ?? 'me'];
     const now = this.client.getPokemon(ident as never);
@@ -255,7 +278,7 @@ export class BattleSession {
     const used = this.usedMoves.shift();
     if (!used) return {type: '???', category: 'Status'};
     const user = this.client.getPokemon(ident as never);
-    const unknownAbility = !!user && ident.startsWith('p2') && !abilityName(user.ability, user.speciesForme);
+    const unknownAbility = !!user && ident.startsWith('p2') && !abilityName(user, user.ability);
     return unknownAbility && used.withoutAbility ? used.withoutAbility : used.typing;
   }
 
@@ -350,6 +373,7 @@ export class BattleSession {
         stats: {...p.storedStats},
         modifiedStats: p.fainted ? undefined : modifiedStats(p.storedStats, this.ownContext(p), this.fieldContext()),
         disguise: p.isActive && p.illusion ? p.illusion.species.name : undefined,
+        seenByFoe: this.seenByFoe(p),
       };
       return view;
     });
@@ -361,10 +385,38 @@ export class BattleSession {
     };
   }
 
+  // By name, as the AI does: while Illusion holds, what Zoroark does is filed under its disguise until it breaks, or
+  // until the stint shows a move only a Zoroark could have, when the AI pictures Zoroark from what the stint showed.
+  private seenByFoe(p: SimPokemon): SeenByFoe | null {
+    const shown = this.foeClient.p1.active[0];
+    if (p.isActive && p.illusion && shown && this.foeReader.disguiseGivenAway(shown)) return this.seenGivenAway(p, shown);
+    const known = this.foeClient.p1.team.find(c => c.originalIdent === `p1: ${p.name}`);
+    if (!known) return null;
+    // While a Zoroark that has given itself away poses as p, what the stint showed is the Zoroark's.
+    const posedAs = !p.isActive && known === shown && this.foeReader.disguiseGivenAway(known);
+    const own = posedAs ? this.foeReader.beforeStint(known) : known;
+    if (!own) return null;
+    // Transform copies the AI's own Pokémon's moves and ability.
+    const copied = p.transformed;
+    const ability = copied || [known.ability, known.baseAbility].some(a => toID(abilityName(known, a)) === p.ability);
+    const item = p.item ? toID(itemName(own.item)) === p.item : !!itemName(own.lastItem);
+    const moves = p.moveSlots.filter(m => copied || own.moveSlots.some(k => k.id === m.id)).map(m => m.move);
+    return {ability, item, moves};
+  }
+
+  private seenGivenAway(zoroark: SimPokemon, disguise: ClientPokemon): SeenByFoe {
+    const stint = this.foeReader.stint(disguise);
+    const known = this.foeReader.knownIllusion(disguise);
+    const moves = zoroark.moveSlots.filter(m => stint.shown.includes(m.id) || known?.moveSlots.some(k => k.id === m.id)).map(m => m.move);
+    const held = stint.item || (!stint.lastItem && known?.item) || '';
+    const lost = stint.lastItem || known?.lastItem;
+    return {ability: true, item: zoroark.item ? toID(itemName(held)) === zoroark.item : !!itemName(lost ?? ''), moves};
+  }
+
   private foeSide(): SideView {
     const side = this.client.p2;
     const toView = (p: ClientPokemon): PokemonView => {
-      const ability = abilityName(p.ability, p.speciesForme);
+      const ability = abilityName(p, p.ability);
       const item = itemName(p.item);
       const isActive = side.active.includes(p);
       // The client never clears Transform from a Pokémon that fainted transformed, so it would
@@ -487,7 +539,7 @@ export class BattleSession {
   private foeActiveAbility(): string | undefined {
     const p = this.client.p2.active[0];
     if (!p || p.fainted || p.volatiles.gastroacid) return undefined;
-    const known = abilityName(p.ability, p.speciesForme);
+    const known = abilityName(p, p.ability);
     if (known) return toID(known);
     const possible = p.volatiles.transform ? undefined : speciesAbilities(p.speciesForme);
     return possible?.length === 1 ? toID(possible[0]) : undefined;
@@ -692,14 +744,9 @@ function lostItem(p: ClientPokemon) {
   return name && `${name} (${p.lastItemEffect || 'lost'})`;
 }
 
-// As One announces itself, then acts as Unnerve and Chilling or Grim Neigh, and the client keeps the last
-// name it saw.
-const AS_ONE: Record<string, string> = {'Calyrex-Ice': 'As One (Glastrier)', 'Calyrex-Shadow': 'As One (Spectrier)'};
-
-function abilityName(id: string, species?: string) {
+function abilityName(view: ClientPokemon, id: string) {
   if (!id) return undefined;
-  if (species && AS_ONE[species]) return AS_ONE[species];
-  const plain = Dex.abilities.get(id);
+  const plain = Dex.abilities.get(asOne(view, id));
   if (plain.exists) return plain.name;
   const stripped = Dex.abilities.get(id.replace(/^ability/, ''));
   return stripped.exists ? stripped.name : undefined;

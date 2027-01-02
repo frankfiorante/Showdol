@@ -5,3 +5,6 @@ import {Generations} from '@pkmn/data';
 // can include anything the sim knows about, so nothing is filtered.
 export const gens = new Generations(Dex as never, () => true);
 export const gen9 = gens.get(9);
+
+// @pkmn/client hands a flat array of sets to p1 whichever player it's told it is, so p2's go in the second slot.
+export const clientSets = <T>(player: 'p1' | 'p2', sets: T[]) => (player === 'p1' ? sets : [[], sets]);

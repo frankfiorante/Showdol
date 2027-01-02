@@ -1,9 +1,10 @@
-// Sees the whole battle, including the player's full team (docs/plan.md).
+// Knows its own team, but judges the foe only by what's been revealed, guessing the rest from the format's sets.
 // Scores are rough points: ~100 for an attack that does a full HP bar.
 import type {Battle, Move, Pokemon, PRNG, Side} from '@pkmn/sim';
 import type {BotRequest} from '@/engine/random-bot';
 import type {Opponent} from '@/engine/opponent';
-import {estimate, type DamageEstimate} from './calc';
+import {estimate, NONE, type DamageEstimate, type EstimateOptions} from './calc';
+import {Sight, type SeenFoe} from './sight';
 
 export interface AIWeights {
   /** Bonus scaled by KO chance. */
@@ -22,6 +23,10 @@ export interface AIWeights {
   comfortableSwitchCost: number;
   /** Weight of incoming damage when judging a matchup. */
   defense: number;
+  /** Cost of a Pokémon fainting, on top of the HP it had left. */
+  faint: number;
+  /** Below this fraction of max HP, a Pokémon's faint cost shrinks with its HP: it can barely act again. */
+  lowHP: number;
   /** Percent chance of choosing the runner-up when it's close. */
   randomPct: number;
   /** The runner-up must score at least this fraction of the best. */
@@ -43,6 +48,8 @@ export const DEFAULT_WEIGHTS: AIWeights = {
   switchGain: 0.8,
   comfortableSwitchCost: 30,
   defense: 1,
+  faint: 100,
+  lowHP: 0.45,
   randomPct: 10,
   randomMargin: 0.8,
   setup: 80,
@@ -60,6 +67,8 @@ interface Option {
 const HAZARDS: Record<string, number> = {stealthrock: 1, spikes: 3, toxicspikes: 2, stickyweb: 1};
 const REMOVAL = new Set(['defog', 'rapidspin', 'mortalspin', 'tidyup', 'courtchange']);
 const PIVOTS = new Set(['uturn', 'voltswitch', 'flipturn', 'partingshot', 'teleport', 'chillyreception', 'shedtail']);
+/** Moves that wipe the user's boosts or force it out, undoing a setup turn. */
+const UNDOES_BOOSTS = new Set(['haze', 'clearsmog', 'roar', 'whirlwind', 'dragontail', 'circlethrow', 'spectralthief']);
 const SCREENS = new Set(['reflect', 'lightscreen', 'auroraveil']);
 const SELF_DESTRUCT = new Set(['explosion', 'selfdestruct', 'mistyexplosion', 'finalgambit', 'memento', 'healingwish', 'lunardance']);
 /** Status moves of the type are absorbed too, so Will-O-Wisp fails into Flash Fire. */
@@ -76,6 +85,7 @@ const AT_FOE = new Set(['normal', 'any', 'adjacentFoe', 'allAdjacentFoes', 'allA
 const IDLE_SCORE = 15;
 
 export function heuristicOpponent(w: AIWeights = DEFAULT_WEIGHTS): Opponent {
+  const sights = new WeakMap<Side, Sight>();
   return {
     choose(req, battle, rng) {
       // The sim breaks ties between equal-priority event handlers (getStat's, for one) with the battle's PRNG,
@@ -84,7 +94,10 @@ export function heuristicOpponent(w: AIWeights = DEFAULT_WEIGHTS): Opponent {
       battle.prng = prng.clone();
       try {
         const me = battle.sides.find(s => s.activeRequest === (req as unknown))!;
-        const ai = new Evaluator(battle, me, w);
+        let sight = sights.get(me);
+        if (!sight) sights.set(me, (sight = new Sight(me)));
+        sight.catchUp();
+        const ai = new Evaluator(battle, me, sight.foeActive(), w, sight.ownSleepAttempts());
         const options = req.forceSwitch ? ai.forcedSwitchOptions(req) : ai.turnOptions(req);
         return pick(options, rng, w) ?? 'default';
       } finally {
@@ -108,55 +121,37 @@ function pick(options: Option[], rng: PRNG, w: AIWeights): string | undefined {
 
 const fainted = (cond: string) => cond.endsWith(' fnt');
 
-// A Zoroark under Illusion is judged as its disguise (species, types, ability, item, stats), with what shows
-// on the field taken from the Zoroark itself: HP percentage, status, boosts, volatiles and Tera.
-function asSeen(p: Pokemon): Pokemon {
-  const shown = p.illusion;
-  if (!shown) return p;
-  const visible: Record<string | symbol, unknown> = {
-    hp: Math.max(1, Math.round((p.hp / p.maxhp) * shown.maxhp)),
-    status: p.status,
-    // Copies, as the sim stores each handler's holder in its state, and that must not be left pointing at this proxy.
-    statusState: {...p.statusState},
-    abilityState: {...shown.abilityState},
-    itemState: {...shown.itemState},
-    speciesState: {...shown.speciesState},
-    boosts: p.boosts,
-    volatiles: Object.fromEntries(Object.entries(p.volatiles).map(([id, state]) => [id, {...state}])),
-    isActive: true,
-    activeTurns: p.activeTurns,
-    lastMove: p.lastMove,
-    position: p.position,
-    terastallized: p.terastallized,
-    ...(p.terastallized && {teraType: p.teraType}),
-  };
-  return new Proxy(shown, {get: (t, k, r) => (k in visible ? visible[k] : Reflect.get(t, k, r))});
-}
-
 class Evaluator {
   readonly foe: Side;
   readonly self: Pokemon;
   readonly target: Pokemon | null;
+  private readonly sleepAttempts: number;
 
-  constructor(readonly battle: Battle, readonly me: Side, readonly w: AIWeights) {
+  constructor(
+    readonly battle: Battle,
+    readonly me: Side,
+    seen: SeenFoe | null,
+    readonly w: AIWeights,
+    private readonly ownSleepAttempts = 0,
+  ) {
     this.foe = me.foe;
     this.self = me.active[0];
-    const foeActive = this.foe.active[0];
-    this.target = foeActive?.hp ? asSeen(foeActive) : null;
+    this.target = seen?.mon ?? null;
+    this.sleepAttempts = seen?.sleepAttempts ?? 0;
   }
 
   private hpFrac(p: Pokemon) {
     return p.hp / p.maxhp;
   }
 
-  private best(attacker: Pokemon, defender: Pokemon, opts: {attackerTera?: boolean; defenderTera?: boolean} = {}) {
-    let best: DamageEstimate & {priority: number} = {exp: 0, pKO: 0, priority: 0};
+  private best(attacker: Pokemon, defender: Pokemon, opts: EstimateOptions = {}) {
+    let best: DamageEstimate & {priority: number; id: string} = {exp: 0, pKO: 0, priority: 0, id: ''};
     // An active Pokémon's flags are current (Disable, Choice lock, Taunt...); a benched one's are stale.
     const usable = attacker.moveSlots.filter(s => s.pp > 0 && !(attacker.isActive && s.disabled)).map(s => s.id);
     for (const id of usable.length ? usable : ['struggle']) {
       const e = estimate(this.battle, attacker, defender, id, opts);
       const score = e.exp + e.pKO;
-      if (score > best.exp + best.pKO) best = {...e, priority: this.battle.dex.moves.get(id).priority};
+      if (score > best.exp + best.pKO) best = {...e, priority: this.battle.dex.moves.get(id).priority, id};
     }
     return best;
   }
@@ -166,17 +161,52 @@ class Evaluator {
     return a.getActionSpeed() > b.getActionSpeed();
   }
 
-  /** How good it is for `mon` to face the foe's active Pokémon (higher is better). */
-  private matchup(mon: Pokemon, entering: boolean) {
+  /** How good it is for `mon` to face the foe's active Pokémon at `hp` (higher is better). */
+  private matchup(mon: Pokemon, entering: boolean, hp = mon.hp) {
     if (!this.target) return 0;
     const offense = this.best(mon, this.target);
-    const threat = this.best(this.target, mon);
+    const threat = this.best(this.target, mon, {defenderHP: hp});
     let score = offense.exp * 100 + offense.pKO * this.w.ko;
     let incoming = threat.exp * 100;
     if (threat.pKO > 0.5 && (threat.priority > 0 || !this.faster(mon, this.target))) incoming += 50;
     if (entering) incoming += this.hazardDamage(mon) * 100;
     score -= incoming * this.w.defense;
     return score;
+  }
+
+  /**
+   * How good it is to switch `mon` in by choice: it takes the hazards and `foeMove`, the foe's pick against
+   * the Pokémon it expects to face, before it can act, and faces the foe from whatever HP it has left.
+   */
+  private switchIn(mon: Pokemon, foeMove: string) {
+    const hazards = this.hazardDamage(mon);
+    const hpOnEntry = mon.hp - hazards * mon.maxhp;
+    const hit = hpOnEntry > 0 && foeMove ? estimate(this.battle, this.target!, mon, foeMove, {defenderHP: hpOnEntry, defenderEntering: true}) : NONE;
+    const hpLeft = hpOnEntry * (1 - hit.exp);
+    const after = hpLeft > 0 ? this.matchup(mon, false, hpLeft) : 0;
+    const faints = hpOnEntry > 0 ? hit.pKO : 1;
+    const lost = (hazards + hit.exp) * 100 + faints * this.faintCost(mon, mon.hp);
+    return (1 - faints) * after - lost * this.w.defense;
+  }
+
+  /**
+   * How good it is to keep the active Pokémon in, valuing only the HP it really has left: a nearly fainted one
+   * has little to save, so it isn't worth a teammate taking a hit for.
+   */
+  private stayingIn(threat: DamageEstimate & {priority: number}) {
+    const self = this.self;
+    const target = this.target!;
+    const offense = this.best(self, target);
+    const first = offense.priority > threat.priority || (offense.priority === threat.priority && this.faster(self, target));
+    let incoming = threat.exp * this.hpFrac(self) * 100 + threat.pKO * this.faintCost(self, self.hp);
+    if (threat.pKO > 0.5 && !first) incoming += 50;
+    // A foe knocked out first never lands its hit.
+    if (first) incoming *= 1 - offense.pKO;
+    return offense.exp * 100 + offense.pKO * this.w.ko - incoming * this.w.defense;
+  }
+
+  private faintCost(mon: Pokemon, hp: number) {
+    return this.w.faint * Math.min(1, hp / mon.maxhp / this.w.lowHP);
   }
 
   /** Fraction of max HP lost to entry hazards on switch-in. */
@@ -204,9 +234,19 @@ class Evaluator {
   private foeCantAct() {
     const foe = this.target!;
     if (foe.volatiles.mustrecharge) return true;
-    if (foe.status !== 'slp') return false;
-    const left = foe.statusState.time - (foe.hasAbility('earlybird') ? 2 : 1);
-    return left > 0 && !foe.moveSlots.some(s => this.battle.dex.moves.get(s.id).sleepUsable);
+    if (foe.status !== 'slp' || foe.moveSlots.some(s => this.battle.dex.moves.get(s.id).sleepUsable)) return false;
+    return this.stillAsleepChance(foe, this.sleepAttempts) > 0.5;
+  }
+
+  // Sleep lasts 1-3 attempts to move, or 2 after Rest, and Early Bird counts each attempt twice. How long it
+  // rolled is hidden, even from its own side; only the attempts it has slept through so far show.
+  private stillAsleepChance(mon: Pokemon, attempts: number) {
+    if (mon.status !== 'slp') return 0;
+    const step = mon.hasAbility('earlybird') ? 2 : 1;
+    const rested = mon.statusState.source?.side === mon.side;
+    const asleepAfter = (n: number) => (rested ? [3] : [2, 3, 4]).filter(t => t - step * n > 0);
+    const sofar = asleepAfter(attempts).length;
+    return sofar ? asleepAfter(attempts + 1).length / sofar : 0;
   }
 
   forcedSwitchOptions(req: BotRequest): Option[] {
@@ -228,7 +268,15 @@ class Evaluator {
 
     const usable = active.moves.map((m, i) => ({m, i})).filter(({m}) => !m.disabled);
     const plain = usable.map(({m}) => this.scoreMove(m.id, false, threat));
-    usable.forEach(({i}, k) => options.push({choice: `move ${i + 1}`, score: plain[k].score}));
+    const asleep = this.stillAsleepChance(this.self, this.ownSleepAttempts);
+    const talkable = plain.filter((_, k) => this.callableBySleepTalk(usable[k].m.id));
+    const talked = talkable.length ? talkable.reduce((sum, p) => sum + Math.max(0, p.score), 0) / talkable.length : -50;
+    const whileAsleep = (id: string, score: number) => {
+      if (id === 'sleeptalk') return this.self.status === 'slp' ? asleep * talked : -50;
+      if (this.battle.dex.moves.get(id).sleepUsable) return this.self.status === 'slp' ? score * asleep : -50;
+      return score > 0 ? score * (1 - asleep) : score;
+    };
+    usable.forEach(({m, i}, k) => options.push({choice: `move ${i + 1}`, score: whileAsleep(m.id, plain[k].score)}));
     if (active.canTerastallize) {
       // One rule (docs/plan.md): Tera only when it flips a knockout either way,
       // judged against our best move without it, not just the same move.
@@ -237,12 +285,12 @@ class Evaluator {
       usable.forEach(({m, i}) => {
         const tera = this.scoreMove(m.id, true, threatIfTera);
         const flipsOurs = tera.pKO >= 0.5 && bestPlainKO < 0.5;
-        if (flipsOurs || flipsTheirs) options.push({choice: `move ${i + 1} terastallize`, score: tera.score + 5});
+        if (flipsOurs || flipsTheirs) options.push({choice: `move ${i + 1} terastallize`, score: whileAsleep(m.id, tera.score) + 5});
       });
     }
 
-    // The sim marks a trap by an unrevealed ability (Shadow Tag, Arena Trap...) as 'hidden' and
-    // leaves it out of the request; the AI sees the whole battle, so it checks the Pokémon itself.
+    // The sim leaves a trap by an unrevealed ability (Shadow Tag, Arena Trap...) out of the request. A player
+    // finds out by trying to switch and being refused, so checking the Pokémon itself gives nothing away.
     if (!active.trapped && !this.self.trapped) {
       // Switching gives the foe a free hit, so only consider it under pressure: likely to be KO'd,
       // losing the damage race badly, unable to hurt the foe, or idle while it can set up.
@@ -251,14 +299,16 @@ class Evaluator {
       // Staying in with nothing useful to do hands a foe that can set up a free boost.
       const outpaced = Math.max(-Infinity, ...plain.map(p => p.score)) < IDLE_SCORE && this.canSetUp(this.target);
       const pressured = struggling || outpaced || threat.pKO > 0.4 || threat.exp > 0.55 + ours.exp / 2 || ours.exp < 0.15;
-      const current = this.matchup(this.self, false);
+      const current = this.stayingIn(threat);
       // A foe that can't act this turn can't punish a switch.
-      const cost = (this.foeCantAct() ? 0 : this.w.switchCost + (pressured ? 0 : this.w.comfortableSwitchCost)) +
+      const foeIdle = this.foeCantAct();
+      const cost = (foeIdle ? 0 : this.w.switchCost + (pressured ? 0 : this.w.comfortableSwitchCost)) +
         (this.self.activeTurns === 0 ? this.w.switchChurn : 0);
       req.side.pokemon.forEach((p, i) => {
         if (p.active || fainted(p.condition)) return;
         const mon = this.me.pokemon[i];
-        let gain = (this.matchup(mon, true) - current) * this.w.switchGain;
+        const value = foeIdle ? this.matchup(mon, true) : this.switchIn(mon, threat.id);
+        let gain = (value - current) * this.w.switchGain;
         if (outpaced) gain += Math.max(0, this.best(mon, this.target!).exp - ours.exp) * this.w.setupThreat;
         options.push({choice: `switch ${i + 1}`, score: gain - cost});
       });
@@ -298,6 +348,28 @@ class Evaluator {
       return {score, pKO: e.pKO};
     }
     return {score: this.scoreStatus(id, threat, likelyKOd), pKO: 0};
+  }
+
+  private callableBySleepTalk(id: string) {
+    const move = this.battle.dex.moves.get(id);
+    return !move.flags.nosleeptalk && !move.flags.charge && !move.sleepUsable;
+  }
+
+  /** Heals fully and cures its status, then sleeps through two turns of free hits. */
+  private scoreRest(threat: DamageEstimate, doomed: number) {
+    const self = this.self;
+    const grounded = self.isGrounded();
+    const terrain = this.battle.field.terrain;
+    if (self.status === 'slp' || self.hp === self.maxhp || self.hasAbility(['insomnia', 'vitalspirit', 'comatose', 'sweetveil']) ||
+        (grounded && (terrain === 'electricterrain' || terrain === 'mistyterrain'))) return -50;
+    const gain = 1 - this.hpFrac(self) + (self.status ? 0.25 : 0);
+    if (gain < 0.25) return -10;
+    const turnsAsleep = self.hasItem(['chestoberry', 'lumberry']) ? 0 : self.hasAbility('earlybird') ? 1 : 2;
+    const talks = self.moveSlots.some(s => s.pp > 0 && this.battle.dex.moves.get(s.id).sleepUsable);
+    const hitWhileAsleep = this.best(this.target!, self, {defenderHP: self.maxhp}).exp;
+    const lost = turnsAsleep * hitWhileAsleep * (talks ? 0.5 : 1);
+    const score = (gain - lost) * this.w.recovery - turnsAsleep * (talks ? 5 : 15) - (threat.exp * this.hpFrac(self) > gain ? 40 : 0);
+    return score > 0 ? score * doomed : score;
   }
 
   private contactRecoilFrac(move: Move) {
@@ -371,7 +443,8 @@ class Evaluator {
     if (move.id === 'swallow' && !self.volatiles.stockpile) return -50;
     if (move.id === 'wish') return this.me.slotConditions[self.position].wish ? -30 : hp < 0.6 ? 35 : 10;
 
-    if (move.heal || move.flags.heal || ['rest', 'strengthsap', 'synthesis', 'morningsun', 'moonlight', 'shoreup'].includes(move.id)) {
+    if (move.id === 'rest') return this.scoreRest(threat, doomed);
+    if (move.heal || move.flags.heal || ['strengthsap', 'synthesis', 'morningsun', 'moonlight', 'shoreup'].includes(move.id)) {
       if (hp > 0.75) return -10;
       const missing = 1 - hp;
       const score = missing * this.w.recovery - (threat.exp * hp > missing ? 40 : 0);
@@ -383,7 +456,9 @@ class Evaluator {
       const already = Math.max(...Object.entries(boosts).map(([k, v]) => ((v ?? 0) > 0 ? self.boosts[k as 'atk'] : -6)));
       if (already >= 6) return -30;
       const safe = threat.exp < 0.4 ? 1 : threat.exp < 0.7 ? 0.45 : 0.15;
-      return this.w.setup * safe * doomed - already * 12;
+      const undone = target.moveSlots.some(s => s.pp > 0 && !s.disabled && UNDOES_BOOSTS.has(s.id)) ? 0.25 : 1;
+      const ignored = target.hasAbility('unaware') && !boosts.spe && !self.hasAbility(['moldbreaker', 'teravolt', 'turboblaze']) ? 0.2 : 1;
+      return this.w.setup * safe * doomed * undone * ignored - already * 12;
     }
 
     if (move.id === 'substitute') return self.volatiles.substitute || hp <= 0.5 ? -20 : threat.exp < 0.25 ? 30 : 5;
@@ -400,7 +475,6 @@ class Evaluator {
       const statused = this.me.pokemon.filter(p => p.hp && p.status).length;
       return statused ? (20 + 15 * statused) * doomed : -50;
     }
-    if (move.id === 'sleeptalk') return self.status === 'slp' ? 10 : -50;
     if (move.id === 'leechseed' && (target.volatiles.leechseed || target.hasType('Grass'))) return -50;
     if (move.id === 'taunt' && target.volatiles.taunt) return -50;
     if (move.id === 'encore') {

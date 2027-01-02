@@ -22,9 +22,18 @@ export interface DamageEstimate {
   pKO: number;
 }
 
-const NONE: DamageEstimate = {exp: 0, pKO: 0};
+export interface EstimateOptions {
+  attackerTera?: boolean;
+  defenderTera?: boolean;
+  /** Judge the defender at this HP instead of its current HP. */
+  defenderHP?: number;
+  /** The defender is switching in, so a Stakeout attacker hits it twice as hard. */
+  defenderEntering?: boolean;
+}
 
-export function toCalc(p: Pokemon, terastallizing?: boolean): CalcPokemon {
+export const NONE: DamageEstimate = {exp: 0, pKO: 0};
+
+export function toCalc(p: Pokemon, terastallizing?: boolean, hp = p.hp): CalcPokemon {
   const isTera = !!terastallizing || !!p.terastallized;
   const {atk, def, spa, spd, spe} = p.boosts;
   return new CalcPokemon(gen, p.species.name, {
@@ -35,7 +44,7 @@ export function toCalc(p: Pokemon, terastallizing?: boolean): CalcPokemon {
     evs: p.set.evs,
     ivs: p.set.ivs,
     boosts: {atk, def, spa, spd, spe},
-    curHP: p.hp,
+    curHP: hp,
     status: (p.status || '') as never,
     teraType: (isTera ? p.teraType : undefined) as never,
   });
@@ -73,20 +82,22 @@ export function estimate(
   attacker: Pokemon,
   defender: Pokemon,
   moveId: string,
-  opts: {attackerTera?: boolean; defenderTera?: boolean} = {},
+  opts: EstimateOptions = {},
 ): DamageEstimate {
   const move = battle.dex.moves.get(moveId);
-  if (move.category === 'Status' || defender.hp <= 0) return NONE;
+  const hp = opts.defenderHP ?? defender.hp;
+  if (move.category === 'Status' || hp <= 0) return NONE;
   try {
+    const calcAttacker = toCalc(attacker, opts.attackerTera);
+    if (opts.defenderEntering && calcAttacker.hasAbility('Stakeout')) calcAttacker.abilityOn = true;
     const result = calculate(
       gen,
-      toCalc(attacker, opts.attackerTera),
-      toCalc(defender, opts.defenderTera),
+      calcAttacker,
+      toCalc(defender, opts.defenderTera, hp),
       new CalcMove(gen, move.name, {isStellarFirstUse: true} as never),
       fieldFor(battle, attacker.side, defender.side),
     );
     const r = rolls(result.damage);
-    const hp = defender.hp;
     const acc = move.accuracy === true ? 1 : move.accuracy / 100;
     const mean = r.reduce((a, b) => a + b, 0) / r.length;
     const ko = r.filter(d => d >= hp).length / r.length;

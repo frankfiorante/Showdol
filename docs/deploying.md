@@ -52,4 +52,16 @@ pnpm puzzles:upload
 
 Existing days are kept, and new ones are curated. KV's free plan allows 1,000 writes a day, and the upload only sends days KV doesn't have yet.
 
+## After changing the AI
+
+Par and curation come from AI-vs-AI games, so they go stale when the AI changes. Replay every day, reroll the days that are no longer balanced, and replace them in KV:
+
+```sh
+pnpm gen:puzzle --dates <every day in public/puzzles/> --repar
+pnpm gen:puzzle --dates <the lopsided future days> --force
+pnpm puzzles:upload --replace
+```
+
+A day never changes once it has begun somewhere on Earth. `--replace` only overwrites days that start more than an hour from now in UTC+14, and only those whose file changed; earlier days stay as they are in KV, even if the local copy differs.
+
 `LAUNCH_DATE` in `src/game/daily.ts` (2026-11-25) sets puzzle #1 and must never change. `@pkmn/sim` and `@pkmn/randoms` are pinned to exact versions because upgrading them changes the teams generated from the same seed. Upgrade them only between batches of generated days. Each file records the versions that made it. `gen:puzzle --check` fails only when a file made with the installed versions would change, and reports how many older files would, so run it after an upgrade to see whether teams changed. The 0.11.0 days can't all be rebuilt since the move to 0.11.3, but KV keeps their teams.

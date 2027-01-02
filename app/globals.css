@@ -355,6 +355,12 @@ button.switch.is-active { border-color: var(--you); border-width: 2px; }
 button.switch.is-fainted { opacity: .45; }
 button.switch.is-fainted .sprite { filter: grayscale(1); }
 button.switch .sprite { width: 36px; height: 36px; }
+.switch-sprite { position: relative; display: flex; flex: none; }
+.unseen-badge {
+  position: absolute; left: 0; top: 0; width: 16px; height: 16px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  background: var(--surface); box-shadow: 0 0 0 1.5px var(--control);
+}
+.unseen-badge .eye { width: 11px; height: 11px; vertical-align: 0; }
 .switch-text { display: flex; flex-direction: column; flex: 1; min-width: 0; gap: 2px; }
 .switch-name { font-weight: 600; font-size: 12px; line-height: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .switch-state { display: flex; align-items: center; gap: 4px; font-size: 10px; line-height: 13px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -490,6 +496,11 @@ textarea.code { margin: 8px 0; }
 .tip-moves ul { list-style: none; margin: 2px 0 0; padding: 0; display: grid; gap: 3px; }
 .tip-moves li { display: flex; align-items: center; gap: 6px; }
 .tip-moves .pp { margin-left: auto; padding-left: 10px; font-variant-numeric: tabular-nums; }
+.eye { display: inline-block; width: 14px; height: 14px; flex: none; vertical-align: -2px; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.eye.seen { stroke: var(--foe); }
+.eye.unseen { stroke: var(--muted); }
+.tip-line .eye { margin-left: 5px; }
+.tip-note { display: flex; align-items: center; gap: 6px; margin: 8px -12px -10px; padding: 7px 12px; background: var(--segment); font-size: 12px; }
 
 @media (min-height: 720px) {
   .battle { gap: 10px; }

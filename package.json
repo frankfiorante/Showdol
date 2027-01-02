@@ -24,6 +24,7 @@
     "ai:watch": "tsx scripts/watch-battle.ts",
     "sprites:fetch": "tsx scripts/fetch-sprites.ts",
     "hints:gen": "tsx scripts/gen-hints.ts",
+    "sets:gen": "tsx scripts/gen-sets.ts",
     "notices:gen": "tsx scripts/gen-notices.ts",
     "icons:gen": "tsx scripts/gen-icons.ts"
   },
