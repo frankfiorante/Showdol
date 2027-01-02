@@ -21,6 +21,7 @@ const puzzles: PuzzleFile[] = existsSync(dir)
 const argN = process.argv.indexOf('--n');
 const n = argN >= 0 ? Number(process.argv[argN + 1]) : 200;
 const print = process.argv.includes('--print');
+const verbose = process.argv.includes('--verbose');
 
 function pickChoice(view: BattleView, rng: PRNG): string {
   const p = view.prompt!;
@@ -43,6 +44,10 @@ function firstDiff(a: string[], b: string[]) {
 function fail(msg: string): never {
   console.error(`FAIL: ${msg}`);
   process.exit(1);
+}
+
+function passed(scenario: string) {
+  if (verbose) console.log(scenario);
 }
 
 function changedPath(a: unknown, b: unknown, path: string): string {
@@ -189,7 +194,7 @@ function checkDisguises() {
   const after = mon(v, 'Ditto').seenByFoe;
   expect(!!after?.ability && !after.moves.includes('Transform'), 'once out, Ditto shows Imposter as seen and Transform as unseen');
   checkSeen(v, 'after the disguise battle');
-  console.log('Illusion and Transform agree with what the AI has seen');
+  passed('Illusion and Transform agree with what the AI has seen');
 }
 checkDisguises();
 
@@ -231,7 +236,7 @@ function checkImpossibleMoves() {
   const real = pictured();
   expect(!real.moves.includes('darkpulse') && real.moves.length === 4, `the real Pikachu is pictured with its own 4 moves, not ${real.moves}`);
   expect(real.item !== 'lifeorb', "the real Pikachu isn't pictured with the Life Orb Zoroark showed");
-  console.log("what a disguised Zoroark showed leaves the AI's picture once it has switched out");
+  passed("what a disguised Zoroark showed leaves the AI's picture once it has switched out");
 }
 checkImpossibleMoves();
 
@@ -328,7 +333,7 @@ function checkStintEnds() {
   const [knownZoroark] = aiReader(s).named('Zoroark');
   expect(knownZoroark.fainted && !aiReader(s).named('Pikachu').some(p => p.fainted || p.moveSlots.length),
     'a Zoroark already seen that faints in disguise is filed as fainted, and its disguise left standing');
-  console.log("a disguised Zoroark's stint is undone however it ends, and only then");
+  passed("a disguised Zoroark's stint is undone however it ends, and only then");
 }
 checkStintEnds();
 
@@ -350,7 +355,7 @@ function checkRevivedDisguise() {
   s.choose('move 1');
   v = s.choose('switch 2').view;
   expect(v.me.team.find(p => p.name === 'Zoroark')!.hp > 0, 'Revival Blessing brings back a Zoroark the AI never saw');
-  console.log('reviving a Zoroark that fainted in disguise keeps the battle going');
+  passed('reviving a Zoroark that fainted in disguise keeps the battle going');
 }
 checkRevivedDisguise();
 
@@ -404,7 +409,7 @@ function checkDisabledMoves() {
   s.choose('move 1');
   expect(atSwitch.some(s => s.id === 'firefang' && s.disabled),
     'a move Disabled in the turn that KOs the AI is pictured disabled as it picks a replacement');
-  console.log('the AI sees which of the foe\'s moves are disabled, unless that gives away its item');
+  passed('the AI sees which of the foe\'s moves are disabled, unless that gives away its item');
 }
 checkDisabledMoves();
 
@@ -434,7 +439,7 @@ function checkEndedDisable() {
   for (let turn = 0; turn < 5 && !atSwitch.length; turn++) s.choose(turn ? 'move 4' : 'move 1');
   expect(stale, 'the faint switch comes with Disable over and Earthquake still flagged disabled');
   expect(atSwitch.some(m => m.id === 'earthquake' && !m.disabled), 'the AI expects Earthquake again once the Disable on it has ended');
-  console.log('the AI sees a Disable end in the turn that KOs it');
+  passed('the AI sees a Disable end in the turn that KOs it');
 }
 checkEndedDisable();
 
@@ -468,7 +473,7 @@ function checkLostChoiceItem() {
   s.choose('move 1');
   expect(stale, 'the faint switch comes with the Scarf gone and its lock still on');
   expect(atSwitch.length > 1 && atSwitch.every(m => !m.disabled), `the AI expects any move from a foe it took the Choice Scarf from, not ${JSON.stringify(atSwitch)}`);
-  console.log('the AI expects no Choice lock once the foe has lost its Choice item');
+  passed('the AI expects no Choice lock once the foe has lost its Choice item');
 }
 checkLostChoiceItem();
 
@@ -495,7 +500,7 @@ function checkPosingPP() {
   if (mon.species.name !== 'Zoroark' || !sludgeBomb || sludgeBomb.pp !== sludgeBomb.maxpp) {
     fail(`posing PP: a Zoroark posing as Venusaur is pictured with the Sludge Bomb PP Venusaur spent (${mon.species.name}, ${sludgeBomb?.pp}/${sludgeBomb?.maxpp})`);
   }
-  console.log("a Zoroark pictured as itself mid-disguise hasn't spent its disguise's PP");
+  passed("a Zoroark pictured as itself mid-disguise hasn't spent its disguise's PP");
 }
 checkPosingPP();
 
@@ -527,7 +532,7 @@ function checkKnownZoroarkSwitchesOut() {
   expect(!pikachu.moveSlots.some(m => m.id === 'darkpulse'), 'and not under Pikachu');
   const real = s.sim.sides[0].pokemon.find(p => p.name === 'Zoroark')!;
   expect(Math.abs(zoroark.hp / zoroark.maxhp - real.hp / real.maxhp) < 0.01, `and so is the HP it showed (${zoroark.hp}/${zoroark.maxhp} vs ${real.hp}/${real.maxhp})`);
-  console.log('a known Zoroark that gives its disguise away and switches out keeps what it showed');
+  passed('a known Zoroark that gives its disguise away and switches out keeps what it showed');
 }
 checkKnownZoroarkSwitchesOut();
 
@@ -565,7 +570,7 @@ function checkPosingRestoredPP() {
   s.choose('switch 2');
   const filed = aiReader(s).named('Zoroark')[0].moveSlots.find(m => m.id === 'sludgebomb');
   expect(filed?.ppUsed === 1, `once it switches out, the known Zoroark is filed with that one Sludge Bomb, not ${JSON.stringify(filed)}`);
-  console.log('PP restored to a disguised Zoroark leaves what it spends after counted as its own');
+  passed('PP restored to a disguised Zoroark leaves what it spends after counted as its own');
 }
 checkPosingRestoredPP();
 
@@ -584,7 +589,7 @@ function checkSuppressedChoiceLock() {
   sight.catchUp();
   const slots = sight.foeActive()!.mon.moveSlots;
   if (slots.some(m => m.disabled)) fail(`suppressed Choice lock: a foe whose Choice Scarf Magic Room suppresses is pictured locked: ${slots.filter(m => m.disabled).map(m => m.id)}`);
-  console.log('the AI expects no Choice lock while Magic Room suppresses the item');
+  passed('the AI expects no Choice lock while Magic Room suppresses the item');
 }
 checkSuppressedChoiceLock();
 
@@ -617,7 +622,7 @@ function checkSleepThroughDisguise() {
   v = s.choose('switch 3').view;
   expect(v.me.active?.name === 'Pikachu' && pikachu.status === 'slp', 'the real Pikachu comes back still asleep');
   expect(attempts() === before, `the AI still counts the ${before} turns it tried to move asleep, not ${attempts()}`);
-  console.log("a Pokémon a Zoroark posed as while replacing it keeps its sleep count");
+  passed("a Pokémon a Zoroark posed as while replacing it keeps its sleep count");
 }
 checkSleepThroughDisguise();
 
@@ -652,7 +657,7 @@ function checkPosingAsTerastallized() {
     expect(real.length === 1 && real[0].terastallized === 'Water' && real[0].moveSlots.some(m => m.id === 'surf'),
       `the real Pikachu keeps its Tera and the Surf it showed once a Zoroark posed as it ${how}`);
   }
-  console.log('a Zoroark posing as a Terastallized Pokémon gives itself away');
+  passed('a Zoroark posing as a Terastallized Pokémon gives itself away');
 }
 checkPosingAsTerastallized();
 
@@ -693,7 +698,7 @@ function checkKnownZoroarkTerastallized() {
   expect(reader.named('Zoroark').length === 1 && reader.named('Zoroark')[0].moveSlots.some(m => m.id === 'darkpulse'),
     'the AI still sees one Zoroark, with the Dark Pulse it showed');
   expect(reader.named('Pikachu').length === 1 && !reader.named('Pikachu')[0].terastallized, 'and one Pikachu, which never Terastallized');
-  console.log('a known Zoroark that Terastallizes in disguise stays one Pokémon to the AI');
+  passed('a known Zoroark that Terastallizes in disguise stays one Pokémon to the AI');
 }
 checkKnownZoroarkTerastallized();
 
@@ -725,7 +730,7 @@ function checkSameItemAsDisguise() {
   v = s.choose('move 1').view;
   expect(!v.me.team.find(p => p.name === 'Zoroark')!.disguise, 'a hit breaks its Illusion');
   expect(aiReader(s).named('Zoroark')[0].item === 'leftovers', 'and the Leftovers it showed in disguise is filed under it');
-  console.log("a Zoroark's item shows even when its disguise was known to hold the same");
+  passed("a Zoroark's item shows even when its disguise was known to hold the same");
 }
 checkSameItemAsDisguise();
 
@@ -757,7 +762,7 @@ function checkLeadAfterDisguise() {
     expect(real.length === 1 && real[0].moveSlots.some(m => m.id === 'surf') && !real[0].moveSlots.some(m => m.id === 'nastyplot'),
       `the real Pikachu keeps the Surf it showed, without what the Zoroark that posed as it ${how} did`);
   }
-  console.log('a Zoroark unmasked after posing as the lead leaves the lead and what it showed as they were');
+  passed('a Zoroark unmasked after posing as the lead leaves the lead and what it showed as they were');
 }
 checkLeadAfterDisguise();
 
@@ -772,7 +777,7 @@ function checkTrickedItem() {
   s.choose('move 1');
   const [entei] = aiReader(s).named('Entei');
   if (entei.item !== 'leftovers' || entei.lastItem !== 'choiceband') fail('tricked item: a foe that Trick takes an item from is known to have started with it');
-  console.log('a foe that Trick takes an item from is known to have started with it');
+  passed('a foe that Trick takes an item from is known to have started with it');
 }
 checkTrickedItem();
 
@@ -795,7 +800,7 @@ function checkGuessedChoiceLock() {
   expect(pictured().moveSlots.every(m => !m.disabled === (m.id === 'flareblitz')), 'a foe whose likely set has a Choice item is expected to stay locked into its move');
   s.choose('move 2');
   expect(pictured().moveSlots.every(m => !m.disabled) && pictured().item !== 'choiceband', 'once it uses a second move, no Choice item is expected');
-  console.log('the AI expects a Choice lock from a Choice item it guesses, until a second move rules it out');
+  passed('the AI expects a Choice lock from a Choice item it guesses, until a second move rules it out');
 }
 checkGuessedChoiceLock();
 
@@ -815,7 +820,7 @@ function checkMovesUnderMagicRoom() {
   sight.catchUp();
   const item = sight.foeActive()!.mon.item;
   if (item !== 'choiceband') fail(`moves under Magic Room: a move used under Magic Room doesn't rule out a Choice item, but the AI pictures ${item || 'none'}`);
-  console.log("moves used while Magic Room lifts a Choice lock don't rule out a Choice item");
+  passed("moves used while Magic Room lifts a Choice lock don't rule out a Choice item");
 }
 checkMovesUnderMagicRoom();
 
@@ -867,7 +872,7 @@ function checkRuledOutSets() {
   const [shownGyarados] = posed.reader.client.p1.team.filter(p => p.speciesForme === 'Gyarados');
   expect(!posed.reader.ruledOut(shownGyarados).abilities.includes('intimidate'),
     "a Gyarados that a Zoroark posed as isn't ruled out of the Intimidate the Zoroark didn't show, once its Illusion breaks");
-  console.log("the AI rules out sets whose item or ability would have shown and didn't, though not for a Zoroark's disguise");
+  passed("the AI rules out sets whose item or ability would have shown and didn't, though not for a Zoroark's disguise");
 }
 checkRuledOutSets();
 
@@ -916,7 +921,7 @@ function checkShownBySideEffects() {
   const zoroark = reader.client.p1.team.find(p => p.speciesForme === 'Zoroark')!;
   expect(zoroark.fainted && !pikachu.fainted, 'a known Zoroark that faints in disguise leaves the Pikachu it posed as standing');
   expect(!reader.ruledOut(pikachu).items.includes('leftovers'), "a Pikachu isn't ruled out of Leftovers from its disguise left standing, hurt, when Zoroark fainted");
-  console.log('Poltergeist shows an item as its own, a transformed Ditto stays Scarf-locked, and a fainted disguise shows nothing');
+  passed('Poltergeist shows an item as its own, a transformed Ditto stays Scarf-locked, and a fainted disguise shows nothing');
 }
 checkShownBySideEffects();
 
@@ -965,7 +970,7 @@ function checkShownByWhom() {
   expect(v.me.team.find(p => p.name === 'Zoroark')!.disguise === 'Pikachu', 'Zoroark is still posing as Pikachu');
   const pikachu = v.me.team.find(p => p.name === 'Pikachu')!.seenByFoe;
   expect(pikachu === null, `the benched Pikachu a given-away Zoroark poses as shows as unseen, not ${JSON.stringify(pikachu)}`);
-  console.log("what an item, a Zoroark or its disguise shows lands only on the Pokémon that showed it");
+  passed("what an item, a Zoroark or its disguise shows lands only on the Pokémon that showed it");
 }
 checkShownByWhom();
 
@@ -1045,7 +1050,7 @@ function checkWhatChanges() {
   const darmanitan = gassed.named('Darmanitan-Galar');
   expect(!gassed.reader.ruledOut(darmanitan).abilities.includes('gorillatactics') && gassed.reader.stint(darmanitan).lockable.ability.join() === 'flareblitz',
     'Gorilla Tactics, which starts unlocked once Neutralizing Gas lifts, is still possible after another move follows');
-  console.log("a Zoroark's Tera gives it away only when the species couldn't have it, its lost item goes with it, and Transform and Neutralizing Gas reset a lock");
+  passed("a Zoroark's Tera gives it away only when the species couldn't have it, its lost item goes with it, and Transform and Neutralizing Gas reset a lock");
 }
 checkWhatChanges();
 
@@ -1105,7 +1110,7 @@ async function checkRuledOutWithZoroark(battles: number) {
     checkRuledOut(s.sim, `with Zoroark, teams ${JSON.stringify([init.playerTeam, init.aiTeam])}, seeds ${JSON.stringify({battle: init.battleSeed, ai: init.aiSeed, choices: choiceSeed})}`);
     caught += [...(posedAs.get(s.sim) ?? [])].length;
   }
-  console.log(`with a Zoroark on each team, nothing ruled out was really held in ${battles} battles (${caught} disguises)`);
+  passed(`with a Zoroark on each team, nothing ruled out was really held in ${battles} battles (${caught} disguises)`);
 }
 await checkRuledOutWithZoroark(Math.max(20, Math.round(n / 4)));
 
