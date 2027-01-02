@@ -1054,6 +1054,26 @@ function checkWhatChanges() {
 }
 checkWhatChanges();
 
+function checkBlockedHits() {
+  const team = Teams.pack([
+    setOf('Mimikyu', 'Disguise', 'Leftovers', ['Shadow Claw']),
+    setOf('Eiscue', 'Ice Face', 'Leftovers', ['Icicle Crash']),
+  ] as never);
+  const s = new BattleSession({
+    playerTeam: team, aiTeam: team, battleSeed: 'sodium,77777777777777777777777777777777', aiSeed: 'sodium,88888888888888888888888888888888',
+    opponent: scripted(['move 1', 'switch 2', 'move 1', 'move 1']),
+  });
+  s.start();
+  const log = [s.choose('move 1'), s.choose('switch 2'), s.choose('move 1'), s.choose('move 1')].flatMap(r => r.log);
+  const expect = (ok: boolean, what: string) => ok || fail(`blocked hits: ${what}`);
+  expect(log.filter(l => /disguise was busted/.test(l)).length === 2, 'both disguises are busted');
+  expect(log.filter(l => /Ice Face/.test(l)).length === 2, 'both Ice Faces block a hit');
+  expect(!log.some(l => /\|\|0%\|\||\b0%/.test(l)), `no hit is logged as losing 0%:\n${log.join('\n')}`);
+  expect(log.some(l => /lost/.test(l)), 'hits that do land still log their damage');
+  passed('a hit that Disguise or Ice Face blocks logs no "lost 0%" line, on either side');
+}
+checkBlockedHits();
+
 const ruledOutCounts = new Map<string, number>();
 // Nothing a foe is shown not to have may be what it has, but for a Pokémon a Zoroark posed as: a player watching
 // can be fooled too, and that Zoroark only ever counts once caught.

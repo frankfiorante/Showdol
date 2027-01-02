@@ -201,7 +201,8 @@ export class BattleSession {
     for (const line of lines) {
       const {args, kwArgs} = Protocol.parseBattleLine(line);
       // Showdown leaves [silent] lines out of the log; the formatter doesn't, and some give away an Illusion.
-      const text = 'silent' in kwArgs ? '' : this.formatter.formatText(args as never, kwArgs as never);
+      const quiet = 'silent' in kwArgs || this.isBlockedHit(args as string[], kwArgs);
+      const text = quiet ? '' : this.formatter.formatText(args as never, kwArgs as never);
       if (text) out += text;
       this.meetUnseenOwn(args);
       this.client.add(args as never, kwArgs as never);
@@ -265,6 +266,14 @@ export class BattleSession {
       const real = this.sim.sides[0].pokemon.find(p => `p1: ${p.name}` === arg);
       if (real) this.client.p1.addPokemon(Protocol.parseDetails(real.name, arg as never, real.details as never));
     }
+  }
+
+  // Disguise and Ice Face still send a -damage line for the hit they block, which would log "lost 0%".
+  private isBlockedHit([cmd, ident, health]: string[], kwArgs: Record<string, unknown>) {
+    if (cmd !== '-damage' || kwArgs.from) return false;
+    const after = Protocol.parseHealth(health as never);
+    const before = this.client.getPokemon(ident as never);
+    return !!after && !!before && after.hp / after.maxhp === before.hp / before.maxhp;
   }
 
   private hpRose(ident: string) {
