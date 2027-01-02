@@ -317,7 +317,8 @@ button.move {
   background: var(--tint); border: 1.5px solid var(--tint-edge);
 }
 button.move:disabled { opacity: .5; }
-.moves.tera-armed button.move { box-shadow: 0 0 0 2px #2b9e90; border-color: #2b9e90; }
+/* Inset, because iOS Safari leaves an outer ring painted after the move grid unmounts. */
+.moves.tera-armed button.move { box-shadow: inset 0 0 0 2px #2b9e90; border-color: #2b9e90; }
 .move-top, .move-meta { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; width: 100%; min-width: 0; }
 .move-name { font-size: 15px; line-height: 20px; }
 .move-name, .move-kind { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
